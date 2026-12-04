@@ -29,12 +29,40 @@ $field = $s.Table.Entries[0].Fields | Select-Object -First 1
 $field.Value = ($field.Options | Where-Object { $_ -ne $field.Original })[0]
 Check ($s.Preview($null).Summary.Contains('1 项字段变化')) '重分阵营失败'
 
-$s = OpenTable item 2180
+$s = OpenTable item 7497
 foreach ($label in '单件金币', '单件钻石') {
     $price = $s.Table.Entries | ForEach-Object Fields | Where-Object Label -eq $label | Select-Object -First 1
     $price.Value = '123'
 }
 Check ($s.Preview($null).Summary.Contains('2 项字段变化')) '物品售价改动缺失'
+
+$s = OpenTable property 3664
+$hive = $s.Table.Entries | Where-Object Title -like '蜂巢*7288'
+($hive.Fields | Where-Object Label -eq '直接伤害').Value = '3'
+Check ($s.Preview($null).Summary.Contains('10  →  3')) '使用道具的伤害预览失败'
+
+$s = OpenTable equip 2964
+$badge = $s.Table.Entries | Where-Object Title -like '冒险者之证Ⅰ*2101'
+($badge.Fields | Where-Object Label -eq '魔法上限加值').Value = '32'
+Check ($s.Preview($null).Summary.Contains('10  →  32')) '装备加成预览失败'
+
+$s = OpenTable pet_certificate 25
+$cert = $s.Table.Entries | Where-Object { $_.Matches('2101') }
+($cert.Fields | Where-Object Label -eq '魔法上限').Value = '42'
+Check ($s.Preview($null).Summary.Contains('10  →  42')) '证书加成预览失败'
+
+$s = OpenTable pet_food 39
+$food = $s.Table.Entries | Where-Object Title -like '洞穴人姜饼*1202'
+$food.Fields[0].Value = '攻击'
+$food.Fields[1].Value = '3'
+Check ($s.Preview($null).Summary.Contains('2 项字段变化')) '喂食效果编辑失败'
+
+$s = OpenTable monster 273
+$boss = $s.Table.Entries | Where-Object { $_.Matches('冒险者之森') -and $_.Title -like '* 8001 *' }
+$boss.Fields[0].Value = '76'
+Check ($s.Preview($null).Summary.Contains('150  →  76')) '地图首领编辑失败'
+$boss.Fields[0].Value = '0'
+Check (!$boss.Fields[0].IsValid) '允许了生命值为零的首领'
 
 $s = OpenTable skill 7080
 $king = $s.Table.Entries | Where-Object Title -like '国王天赋*' | Select-Object -First 1

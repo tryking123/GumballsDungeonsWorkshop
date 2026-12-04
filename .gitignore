@@ -39,6 +39,10 @@ logs/
 *.luac
 *.bak
 gumball.txt
+gumball_backup/
+gumball_back*.txt
+backup_data_list.txt
+steam_autocloud.vdf
 skill技能效果修改.txt
 数字对应.txt
 codex-clipboard-*.png

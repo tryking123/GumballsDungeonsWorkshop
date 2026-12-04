@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="不思议迷宫工坊 · 序幕" Icon="Workshop.ico" Width="928" Height="602"
  ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI"
- Foreground="#E5F2EF" UseLayoutRounding="True" PreviewKeyDown="OnKey" MouseLeftButtonDown="NextVerse">
+ Foreground="#E5F2EF" UseLayoutRounding="True" PreviewKeyDown="OnKey" MouseLeftButtonDown="OnClick">
  <Window.Background>
   <RadialGradientBrush GradientOrigin="0.5,0.23" Center="0.5,0.23" RadiusX="0.76" RadiusY="0.94">
    <GradientStop Color="#205354" Offset="0"/>
@@ -77,7 +77,7 @@
     <Border x:Name="Two" Style="{StaticResource Marker}"/>
     <Border x:Name="Three" Style="{StaticResource Marker}"/>
    </StackPanel>
-   <TextBlock x:Name="ClickHint" Text="点击进入下一段" Foreground="#BAD3CF" FontSize="14"
+   <TextBlock x:Name="ClickHint" Text="点击展开本段" Foreground="#BAD3CF" FontSize="14"
               HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="42,0,0,48"/>
    <Button Content="跳过序幕   Esc" Click="Skip" FontSize="14" Foreground="#DCEBE9" Cursor="Hand"
            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,42,39">

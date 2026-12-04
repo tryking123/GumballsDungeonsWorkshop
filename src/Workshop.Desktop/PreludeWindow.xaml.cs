@@ -14,6 +14,8 @@ public partial class PreludeWindow : Window
     private readonly (StackPanel Verse, Border Marker)[] verses;
     private int verseIndex;
     private int lineIndex;
+    private bool manual;
+    private bool revealed;
     private bool finished;
 
     public PreludeWindow()
@@ -28,23 +30,45 @@ public partial class PreludeWindow : Window
     protected override void OnContentRendered(EventArgs e)
     {
         base.OnContentRendered(e);
-        if (finished || timer.IsEnabled) return;
+        if (finished || manual || timer.IsEnabled) return;
         ShowLine();
         timer.Start();
     }
 
     private void Advance(object? sender, EventArgs e)
     {
-        if (finished) return;
+        if (finished || manual) return;
         if (lineIndex < verses[verseIndex].Verse.Children.Count) ShowLine();
         else AdvanceVerse();
     }
 
-    private void NextVerse(object sender, MouseButtonEventArgs e)
+    private void OnClick(object sender, MouseButtonEventArgs e)
     {
         // 跳过按钮自行处理按下事件，只有其余区域的左键事件会传到这里。
         e.Handled = true;
-        AdvanceVerse();
+        if (finished) return;
+        manual = true;
+        timer.Stop();
+        if (revealed)
+        {
+            AdvanceVerse();
+            return;
+        }
+        if (lineIndex == 0) ShowLine();
+        var verse = verses[verseIndex].Verse;
+        foreach (TextBlock line in verse.Children)
+        {
+            line.BeginAnimation(OpacityProperty, null);
+            line.Opacity = 1;
+        }
+        lineIndex = verse.Children.Count;
+        MarkRevealed();
+    }
+
+    private void MarkRevealed()
+    {
+        revealed = true;
+        ClickHint.Text = verseIndex == verses.Length - 1 ? "点击进入工坊" : "点击进入下一段";
     }
 
     private void AdvanceVerse()
@@ -59,9 +83,10 @@ public partial class PreludeWindow : Window
         verses[verseIndex].Verse.Visibility = Visibility.Collapsed;
         verseIndex++;
         lineIndex = 0;
-        if (verseIndex == verses.Length - 1) ClickHint.Text = "点击进入工坊";
+        revealed = false;
+        ClickHint.Text = "点击展开本段";
         ShowLine();
-        timer.Start();
+        if (!manual) timer.Start();
     }
 
     private void ShowLine()
@@ -75,12 +100,21 @@ public partial class PreludeWindow : Window
         }
         var line = (TextBlock)verse.Children[lineIndex++];
         line.Opacity = 1;
-        if (SystemParameters.ClientAreaAnimation)
-            line.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420)));
+        bool last = lineIndex == verse.Children.Count;
+        if (!manual && SystemParameters.ClientAreaAnimation)
+        {
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420));
+            if (last) fade.Completed += (_, _) =>
+            {
+                if (!finished && !manual && verse == verses[verseIndex].Verse) MarkRevealed();
+            };
+            line.BeginAnimation(OpacityProperty, fade);
+        }
+        else if (last) MarkRevealed();
 
         // 长句按字数留出阅读时间，每段结束后再停留片刻。
         double seconds = Math.Max(1.1, line.Text.Length * 0.11);
-        if (lineIndex == verse.Children.Count) seconds = Math.Max(2.6, seconds + 0.6);
+        if (last) seconds = Math.Max(2.6, seconds + 0.6);
         timer.Interval = TimeSpan.FromSeconds(seconds);
     }
 

@@ -44,7 +44,7 @@ public static partial class GameTables
         return text;
     }
 
-    private static byte[] Dependency(string root, string name)
+    internal static byte[] Dependency(string root, string name)
     {
         string file = Path.Combine(root, "src", "game", "csv", name + ".luac");
         if (!File.Exists(file) || new FileInfo(file).Length > 8_000_000)
@@ -52,7 +52,7 @@ public static partial class GameTables
         return File.ReadAllBytes(file);
     }
 
-    private static void Check(string name, byte[] bytes, string hash)
+    internal static void Check(string name, byte[] bytes, string hash)
     {
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
             throw new InvalidDataException($"{name}表结构或版本不匹配。");
@@ -118,7 +118,8 @@ public static partial class GameTables
                 values.Add(offset + match.Index, (key, field));
             }
             entries.Add(new(Title(words, "cfp", Id(row)),
-                "转配选择技能的起始等级。可在技能表按名称或编号编辑效果。升阶费用保留原材料需求，不改当前星级。",
+                $"类型 {Decode(Scalar(row, "pocf"))}。转配选择技能的起始等级。可在技能表按名称或编号编辑效果。升阶费用保留原材料需求，不改当前星级。" +
+                (Id(row) == "9" ? "\n新档请先保持攻击为 1。教学要求多次攻击野猪，一击击败会卡住引导。" : ""),
                 fields.OrderBy(f => f.Options != null ? 0 : f.Label.StartsWith("升阶") ? 2 : 1)
                     .ThenBy(f => f.Label.StartsWith("升阶") ? f.Label : "").ToArray()));
             offset += row.Length + prefix.Length;
@@ -132,7 +133,7 @@ public static partial class GameTables
         })));
     }
 
-    private static string Attribute(string key) => key switch
+    internal static string Attribute(string key) => key switch
     {
         "zc" => "生命值", "yc" => "魔法值", "gppgwe" => "攻击", "ygtsw" => "魔力",
         "ygm,zc" => "生命上限", "ygm,yc" => "魔法上限", "vfufrjf" => "防御",

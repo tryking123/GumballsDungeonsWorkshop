@@ -40,7 +40,7 @@
         <TextBlock Text="整档快照" FontSize="21" FontWeight="Bold"/>
         <TextBlock x:Name="Info" TextWrapping="Wrap" Margin="0,12,0,22" Foreground="#54707A"/>
         <TextBlock TextWrapping="Wrap" LineHeight="26"
-          Text="可保存当前进度，或用下方同账号记录替换整份存档。暂时无法读取或直接修改金币、钻石和星级。若要调整物品卖价，请切换到「出售收益」。"/>
+          Text="快照只保存并恢复当前 gumball.txt，游戏内历史自动档保持原样。暂时无法直接修改金币、钻石和星级。若要调整物品卖价，请切换到「出售收益」。"/>
         <TextBlock TextWrapping="Wrap" Margin="0,12,0,20" LineHeight="25" Foreground="#945319"
           Text="先正常退出游戏，等待同步完成，在 Steam 游戏属性中关闭该游戏的云同步，再完全退出 Steam。恢复后请保持云同步关闭，直到确认本地进度。"/>
         <StackPanel Orientation="Horizontal">

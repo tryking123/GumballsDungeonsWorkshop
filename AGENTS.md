@@ -16,6 +16,7 @@
 
 - 开始前读任务说明、相关目录文档及现有实现；先确认目标、验收条件和受影响文件。
 - 采用最简单可维护的实现，避免无关重构。设计决策写进相应模块文档，临时进度写进任务或 PR。
+- 验收编辑是否生效时用 [validate-game](.agents/skills/validate-game/SKILL.md)，在获准的独立测试档中启动游戏做对照并还原。无法进入游戏或触发机制的项目标为未验证。
 - 修改后执行与改动相关的构建或检查，并在交付说明中列出实际结果和未验证内容。
 - 任务、缺陷分别记录在 `tasks/TODO.md` 和 `bugs/BUGS.md`；较大的协作事项可转为 GitHub Issue，并在清单中链接。
 - 详细流程见 `docs/ai-workflow.md`，Git 规则见 `docs/git-workflow.md`。

@@ -8,12 +8,13 @@ namespace Workshop.Desktop;
 
 public partial class EditorWindow : Window
 {
-    private sealed record Source(string Name, string Key);
+    private sealed record Source(string Name, string Key, bool SalesOnly = false);
 
     private readonly string root;
     private readonly string initial;
     private Source? active;
     private EditSession? session;
+    private IReadOnlyList<EditEntry> visibleEntries = [];
     private EditField? picking;
     private PendingEdit? pending;
 
@@ -39,16 +40,24 @@ public partial class EditorWindow : Window
             new("冈布奥 · 属性与技能", "pet"),
             new("技能 · 天赋与效果", "skill"),
             new("阵营 · 调整归属", "camp"),
-            new("出售收益 · 金币与钻石", "item")
+            new("道具 · 使用效果", "property"),
+            new("道具 · 物品买卖价格", "item"),
+            new("道具 · 装备属性", "equip"),
+            new("道具 · 证书累计加成", "pet_certificate"),
+            new("道具 · 喂食效果", "pet_food"),
+            new("地图 Boss · 基础属性", "monster"),
+            new("出售收益 · 金币与钻石", "item", SalesOnly: true)
         };
+        int saveIndex = sources.Count;
         try
         {
-            sources.AddRange(LocalFiles.Saves().Select(id => new Source("本地存档 · " + id, id)));
+            sources.AddRange(LocalFiles.Saves().Select(id =>
+                new Source("本地存档 · 尾号 " + id[^Math.Min(id.Length, 4)..], id)));
         }
         catch (Exception ex) { MessageBox.Show(this, "无法列出角色存档。\n" + ex.Message); }
-        if (sources.Count == 4) sources.Add(new("本地存档 · 未找到", ""));
+        if (sources.Count == saveIndex) sources.Add(new("本地存档 · 未找到", ""));
         Sources.ItemsSource = sources;
-        Sources.SelectedIndex = save ? 4 : 0;
+        Sources.SelectedIndex = save ? saveIndex : 0;
     }
 
     private bool CanDiscard() => session?.Table?.Changed != true ||
@@ -82,6 +91,7 @@ public partial class EditorWindow : Window
     {
         var previous = keepSelection ? (Entries.SelectedItem as EditEntry)?.Title : null;
         session = null;
+        visibleEntries = [];
         Entries.ItemsSource = null;
         History.Visibility = SaveCard.Visibility = TableCard.Visibility = Visibility.Collapsed;
         Target.Text = "";
@@ -110,6 +120,10 @@ public partial class EditorWindow : Window
         }
         else
         {
+            var entries = current.Table!.Entries;
+            visibleEntries = active.SalesOnly ? entries
+                .Select(e => e with { Fields = e.Fields.Where(f => f.Label is "单件金币" or "单件钻石").ToArray() })
+                .Where(e => e.Fields.Count > 0).ToArray() : entries;
             TableCard.Visibility = Visibility.Visible;
             ShowMatches(previous);
         }
@@ -128,11 +142,11 @@ public partial class EditorWindow : Window
 
     private void ShowMatches(string? previous)
     {
-        if (session?.Table is not { } table) return;
+        if (session?.Table == null) return;
         string query = Search.Text.Trim();
-        var rows = table.Entries.Where(e => (EditableOnly.IsChecked != true || e.Fields.Count > 0)
+        var rows = visibleEntries.Where(e => (EditableOnly.IsChecked != true || e.Fields.Count > 0)
             && e.Matches(query)).ToArray();
-        Count.Text = $"{rows.Length:N0} / {table.Entries.Count:N0} 项";
+        Count.Text = $"{rows.Length:N0} / {visibleEntries.Count:N0} 项";
         Entries.ItemsSource = rows;
         Entries.SelectedItem = rows.FirstOrDefault(e => e.Title == previous) ?? rows.FirstOrDefault();
         if (Entries.SelectedItem != null) Entries.ScrollIntoView(Entries.SelectedItem);
@@ -230,7 +244,7 @@ public partial class EditorWindow : Window
         Diff.ScrollToHome();
         Consent.IsChecked = false;
         Consent.Content = current.IsSave
-            ? "我确认这是自己的账号，已关闭本游戏云同步并退出 Steam，同意替换整份进度。"
+            ? "我确认这是自己的账号，已关闭本游戏云同步并退出 Steam，同意替换当前角色档。"
             : "我已退出游戏和 Steam，确认修改此安装目录内所有角色共用的配置。";
         Editor.Visibility = Visibility.Collapsed;
         Review.Visibility = Visibility.Visible;

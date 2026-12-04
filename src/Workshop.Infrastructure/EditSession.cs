@@ -46,7 +46,16 @@ public sealed class EditSession
                 throw new InvalidDataException("无法识别该角色存档的外层格式。");
             return null;
         }
-        var result = key == "item" ? SalePrices.Open(root, data) : GameTables.Open(root, key, data);
+        var result = key switch
+        {
+            "item" => InventoryItems.Open(root, data),
+            "property" => UsableItems.Open(root, data),
+            "pet_food" => Consumables.Open(root, data),
+            "equip" => Equipment.Open(root, data),
+            "pet_certificate" => Certificate.Open(root, data),
+            "monster" => MapBosses.Open(root, data),
+            _ => GameTables.Open(root, key, data)
+        };
         if (!result.Render().AsSpan().SequenceEqual(data))
             throw new InvalidDataException("解析后无法无损还原，已停止编辑。");
         return result;
@@ -62,7 +71,7 @@ public sealed class EditSession
         var summary = new StringBuilder();
         if (backup != null) summary.AppendLine($"恢复来源  {backup.Display}\n{backup.Path}\n");
         summary.AppendLine($"当前文件  {Fingerprint}\n写入内容  {Describe(updated)}\n");
-        if (IsSave) summary.AppendLine("整份角色进度将被替换。无法比较内部字段，恢复后请在游戏中核对。");
+        if (IsSave) summary.AppendLine("替换当前角色档 gumball.txt，游戏内历史自动档保持原样。无法比较内部字段，恢复后请在游戏中核对。");
         else if (Table == null) summary.AppendLine("当前内容无法解析，将整表恢复为所选备份。");
         else
         {
@@ -78,11 +87,17 @@ public sealed class EditSession
                     string? old = oldFields.GetValueOrDefault(label);
                     string? current = newFields.GetValueOrDefault(label);
                     if (old == current) continue;
-                    summary.AppendLine($"{before.Title}  ·  {label}\n    {old ?? "无"}  →  {current ?? "无"}\n");
+                    // 调整数值而未更改选项时，仍显示该槽位对应的属性或效果。
+                    var slot = label.Split(" · ", 2)[0];
+                    var option = slot != label ? newFields.GetValueOrDefault(slot) : null;
+                    string context = option != null && oldFields.GetValueOrDefault(slot) == option
+                        ? $"（{option}）" : "";
+                    summary.AppendLine($"{before.Title}  ·  {label}{context}\n    {old ?? "无"}  →  {current ?? "无"}\n");
                     count++;
                 }
             }
             if (count == 0 && backup == null) throw new InvalidDataException("未找到有效的字段变化。");
+            if (key == "item") summary.Insert(0, "物品买卖价格和出售收益共用同一文件，整表恢复会同时影响两页。\n\n");
             summary.Insert(0, $"全局配置  ·  {count:N0} 项字段变化\n\n");
         }
         return new(summary.ToString(), () => Files.Apply(original, updated, data => Parse(data), backup));

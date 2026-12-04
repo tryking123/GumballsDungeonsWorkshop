@@ -2,6 +2,8 @@
 
 面向 Steam 版《不思议迷宫》的开源 Windows 工具。1.0.0 是只读素材浏览器，目标环境为 Windows 11 x64。
 
+当前源码 1.1.0-dev.1 增加同账号存档快照、整档恢复，以及冈布奥、技能、阵营和出售收益编辑。仅支持 Steam 构建 25202915，尚未验证游戏内生效，不能直接编辑角色余额和星级。操作与风险见[本地编辑说明](docs/local-editing.md)。下方 1.0.0 下载不包含这些功能。
+
 [下载 1.0.0 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.0.0)。解压后双击 `GumballsWorkshop.exe`，即可自动查找游戏、分类搜索、预览标准图片和试听音频。详见[玩家说明](packaging/使用说明.txt)和[界面示例](docs/images/desktop-1.0.0.png)。
 
 本项目是社区项目，与游戏开发商、发行商及 Valve 无官方关联。仓库保存本项目代码、文档及经授权的社区模板和素材，不收录游戏安装文件、提取的游戏资源、存档或用户数据。

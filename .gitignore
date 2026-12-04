@@ -36,3 +36,9 @@ game-data/
 saves/
 logs/
 *.log
+*.luac
+*.bak
+gumball.txt
+skill技能效果修改.txt
+数字对应.txt
+codex-clipboard-*.png

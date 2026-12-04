@@ -7,4 +7,4 @@ dotnet build Workshop.slnx -c Release
 dotnet run --project src/Workshop.Desktop
 ```
 
-Core 提供素材模型、分类和搜索。Infrastructure 定位 Steam 库、扫描文件并识别图片签名。Desktop 使用 WPF 绑定扫描状态与结果，按需显示预览。后续规划见[桌面端架构](../docs/architecture.md)。游戏原件不得复制到这里。
+Core 提供素材模型、草稿字段、范围校验与跨等级复制。Infrastructure 定位 Steam 库，读取素材，校验安装版本，解析配置和管理单文件备份。Desktop 使用 WPF 绑定素材和编辑表单，预览差异并请求确认。见[本地编辑与验证](../docs/local-editing.md)和[桌面端架构](../docs/architecture.md)。游戏原件不得复制到这里。

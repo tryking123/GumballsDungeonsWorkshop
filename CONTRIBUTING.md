@@ -19,4 +19,4 @@
 
 ## 贡献自定义模板
 
-在 `templates/gumballs/`、`templates/items/` 或 `templates/maps/` 中选择对应类别。可使用 AI 辅助制作，并按 [模板贡献说明](docs/template-contributions.md) 标明作者、来源、授权、适用版本和验证情况。通过 PR 提交到 `develop`，由维护者审核后决定是否收录到软件内置模板库。未经验证的模板不得标记为可在游戏中使用。
+在 `templates/gumballs/`、`templates/items/` 或 `templates/maps/` 中选择对应类别；配套素材放入 `templates/assets/` 的图片、模型或音频目录。可使用 AI 辅助制作，并按 [模板贡献说明](docs/template-contributions.md) 标明作者、来源、授权、适用版本和验证情况。通过 PR 提交到 `develop`，由维护者审核后决定是否收录到软件内置模板库。未经验证的模板不得标记为可在游戏中使用。

@@ -9,7 +9,7 @@
 | [`edit-local-data`](../.agents/skills/edit-local-data/SKILL.md) | 实现本地存档与配置的安全编辑 |
 | [`custom-gumball`](../.agents/skills/custom-gumball/SKILL.md) | 建立自定义冈爆、局外养成和效果规范 |
 | [`custom-item`](../.agents/skills/custom-item/SKILL.md) | 建立自定义道具的数据和效果规范 |
-| [`contribute-template`](../.agents/skills/contribute-template/SKILL.md) | 协助创作和审查社区模板贡献 |
+| [`contribute-template`](../.agents/skills/contribute-template/SKILL.md) | 协助创作和审查社区模板及配套素材 |
 | [`windows-release`](../.agents/skills/windows-release/SKILL.md) | 制作与验证 Windows 安装包 |
 
 地图编辑仍是远期规划，确定格式和功能后再创建专用技能。

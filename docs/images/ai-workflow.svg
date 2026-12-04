@@ -66,7 +66,7 @@
   <text x="620" y="502" class="code">edit-local-data</text><text x="790" y="502" class="body">存档与配置</text>
   <text x="620" y="524" class="code">custom-gumball</text><text x="790" y="524" class="body">冈爆与养成</text>
   <text x="620" y="546" class="code">custom-item</text><text x="790" y="546" class="body">自定义道具</text>
-  <text x="620" y="568" class="code">contribute-template</text><text x="790" y="568" class="body">社区模板</text>
+  <text x="620" y="568" class="code">contribute-template</text><text x="790" y="568" class="body">模板与素材</text>
   <text x="620" y="599" class="body">地图编辑保留为远期规划</text>
 
   <rect x="604" y="653" width="360" height="72" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>

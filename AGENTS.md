@@ -19,6 +19,7 @@
 - 详细流程见 `docs/ai-workflow.md`，Git 规则见 `docs/git-workflow.md`。
 - Git 分支使用 `develop` 集成日常改动，`main` 保存稳定发布版本；普通 PR 以 `develop` 为目标。
 - 任务技能索引见 `docs/skills.md`。规划用 `plan-task`；调查数据用 `inspect-game-data`；存档与配置编辑用 `edit-local-data`；冈爆自定义用 `custom-gumball`；道具自定义用 `custom-item`；安装包用 `windows-release`。对应文件位于 `.agents/skills/`。
+- 社区模板放在 `templates/`，贡献与审核按 `docs/template-contributions.md` 执行；AI 辅助提交使用 `contribute-template` 技能。
 
 ## 代码与文档
 

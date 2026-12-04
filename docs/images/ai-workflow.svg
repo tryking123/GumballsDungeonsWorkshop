@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1240" viewBox="0 0 1000 1240" role="img" aria-labelledby="title desc">
+  <title id="title">GumballsDungeonsWorkshop AI 开发与社区模板贡献流程</title>
+  <desc id="desc">从人类提出需求，到 AI 规划、设计、实现、验证和审查，再由人类验收和发布。社区模板经贡献者提交与维护者审查后收录。</desc>
+  <style>
+    text { font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #182a37; }
+    .stage { font-size: 17px; font-weight: 700; }
+    .hint { font-size: 12px; fill: #647586; }
+    .head { font-size: 15px; font-weight: 700; }
+    .title { font-size: 16px; font-weight: 700; }
+    .body { font-size: 13px; fill: #526474; }
+    .code { font-family: Consolas, "Microsoft YaHei", monospace; font-size: 12px; fill: #087e68; }
+    .line { fill: none; stroke: #8a9caa; stroke-width: 2; marker-end: url(#arrow); }
+    .feedback { fill: none; stroke: #d68225; stroke-width: 2; stroke-dasharray: 6 5; marker-end: url(#orangeArrow); }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8a9caa"/></marker>
+    <marker id="orangeArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d68225"/></marker>
+  </defs>
+
+  <rect width="1000" height="1240" fill="#ffffff"/>
+  <rect width="160" height="56" fill="#f0f3f6"/>
+  <rect x="160" width="410" height="56" fill="#e9edff"/>
+  <rect x="570" width="430" height="56" fill="#e3f6f0"/>
+  <text x="18" y="35" class="head" fill="#526474">环节</text>
+  <text x="365" y="35" text-anchor="middle" class="head" fill="#2d55ac">人类</text>
+  <text x="785" y="35" text-anchor="middle" class="head" fill="#087e68">AI</text>
+
+  <rect y="56" width="160" height="144" fill="#f4f6f8"/>
+  <rect y="200" width="160" height="220" fill="#f7f8fa"/>
+  <rect y="420" width="160" height="415" fill="#f4f6f8"/>
+  <rect y="835" width="160" height="130" fill="#f7f8fa"/>
+  <rect y="965" width="160" height="135" fill="#f4f6f8"/>
+  <rect y="1100" width="160" height="140" fill="#f7f8fa"/>
+  <path d="M160 0V1240 M570 56V1240" stroke="#d9e1e8" stroke-width="1" stroke-dasharray="4 5"/>
+  <path d="M0 56H1000 M0 200H1000 M0 420H1000 M0 835H1000 M0 965H1000 M0 1100H1000" stroke="#d9e1e8" stroke-width="1"/>
+
+  <text x="18" y="96" class="stage">立项</text><text x="18" y="118" class="hint">plan-task</text>
+  <text x="18" y="240" class="stage">设计</text><text x="18" y="262" class="hint">需求与方案</text>
+  <text x="18" y="462" class="stage">实现</text><text x="18" y="484" class="hint">领域技能</text>
+  <text x="18" y="877" class="stage">AI 审查</text><text x="18" y="899" class="hint">检查 PR</text>
+  <text x="18" y="1007" class="stage">人工审查</text><text x="18" y="1029" class="hint">验收结果</text>
+  <text x="18" y="1142" class="stage">发布</text><text x="18" y="1164" class="hint">main / 安装包</text>
+
+  <rect x="184" y="85" width="350" height="82" rx="9" fill="#e9edff" stroke="#adbeff" stroke-width="1.5"/>
+  <text x="200" y="111" class="title">提出需求或贡献想法</text>
+  <text x="200" y="134" class="body">说明目标、范围和验收条件</text>
+  <text x="200" y="153" class="body">社区模板可由贡献者用 AI 辅助创作</text>
+
+  <rect x="604" y="85" width="360" height="82" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>
+  <text x="620" y="111" class="title">整理任务</text>
+  <text x="620" y="134" class="body">查重、记录依赖和验证方式</text>
+  <text x="620" y="153" class="code">plan-task</text>
+
+  <rect x="604" y="220" width="360" height="90" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>
+  <text x="620" y="247" class="title">研究与拟定方案</text>
+  <text x="620" y="270" class="body">只读调查游戏数据，区分事实与假设</text>
+  <text x="620" y="290" class="code">inspect-game-data</text>
+
+  <rect x="184" y="326" width="350" height="78" rx="9" fill="#e9edff" stroke="#adbeff" stroke-width="1.5"/>
+  <text x="200" y="352" class="title">确认范围与设计</text>
+  <text x="200" y="375" class="body">决定目标、数据边界与优先级</text>
+  <text x="200" y="393" class="body">复杂变更先确认备份和恢复方案</text>
+
+  <rect x="604" y="450" width="360" height="173" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>
+  <text x="620" y="476" class="title">按领域技能实现</text>
+  <text x="620" y="502" class="code">edit-local-data</text><text x="790" y="502" class="body">存档与配置</text>
+  <text x="620" y="524" class="code">custom-gumball</text><text x="790" y="524" class="body">冈爆与养成</text>
+  <text x="620" y="546" class="code">custom-item</text><text x="790" y="546" class="body">自定义道具</text>
+  <text x="620" y="568" class="code">contribute-template</text><text x="790" y="568" class="body">社区模板</text>
+  <text x="620" y="599" class="body">地图编辑保留为远期规划</text>
+
+  <rect x="604" y="653" width="360" height="72" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>
+  <text x="620" y="679" class="title">验证与记录</text>
+  <text x="620" y="702" class="body">运行适用检查，记录结果与未验证项</text>
+
+  <rect x="604" y="748" width="360" height="72" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>
+  <text x="620" y="774" class="title">提交 PR 到 develop</text>
+  <text x="620" y="797" class="body">模板注明作者、授权、版本和验证状态</text>
+
+  <rect x="604" y="858" width="360" height="85" rx="9" fill="#e2f6ef" stroke="#9adbc4" stroke-width="1.5"/>
+  <text x="620" y="884" class="title">审查 PR</text>
+  <text x="620" y="907" class="body">核对需求、代码、证据和模板授权</text>
+  <text x="620" y="927" class="body">未通过则反馈修改</text>
+
+  <rect x="184" y="989" width="350" height="78" rx="9" fill="#e9edff" stroke="#adbeff" stroke-width="1.5"/>
+  <text x="200" y="1015" class="title">人工审查与验收</text>
+  <text x="200" y="1038" class="body">核对待定事项，实测游戏与软件行为</text>
+  <text x="200" y="1057" class="body">决定模板是否收录</text>
+
+  <rect x="184" y="1125" width="350" height="90" rx="9" fill="#e9edff" stroke="#adbeff" stroke-width="1.5"/>
+  <text x="200" y="1152" class="title">合并与发布</text>
+  <text x="200" y="1175" class="body">日常改动合入 develop</text>
+  <text x="200" y="1196" class="body">发布时合入 main，制作 Windows 安装包</text>
+
+  <path class="line" d="M534 126H600"/>
+  <path class="line" d="M784 167V216"/>
+  <path class="line" d="M784 310V318H359V322"/>
+  <path class="line" d="M359 404V430H784V446"/>
+  <path class="line" d="M784 623V649"/>
+  <path class="line" d="M784 725V744"/>
+  <path class="line" d="M784 820V854"/>
+  <path class="line" d="M784 943V960H359V985"/>
+  <path class="line" d="M359 1067V1121"/>
+  <path class="feedback" d="M964 900H984V531H968"/>
+  <text x="978" y="738" class="hint" fill="#b96c1c" transform="rotate(-90 978 738)">审查反馈后重做</text>
+</svg>

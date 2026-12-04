@@ -1,4 +1,7 @@
 # 本机配置与敏感信息
+/.claude/settings.local.json
+/.claude/worktrees/
+CLAUDE.local.md
 config/*.local.json
 config/*.local.yaml
 config/*.local.yml

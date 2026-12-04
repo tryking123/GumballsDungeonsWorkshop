@@ -1,6 +1,8 @@
 # 项目技能
 
-技能放在 `.agents/skills/<名称>/SKILL.md`，使用 `name` 和 `description` 元数据说明用途。支持项目技能发现的 AI 工具可按描述加载；其他工具可通过根目录 `AGENTS.md` 的索引手动读取。技能提供任务操作指导，具体需求仍以任务和用户要求为准。
+技能正文统一维护在 `.agents/skills/<名称>/SKILL.md`。Codex 使用这些文件，Claude Code 通过 `.claude/skills/` 下的同名入口读取它们。其他工具可按下表手动读取。
+
+在项目根目录打开 Claude Code，例如输入 `/plan-task 规划存档备份与恢复`。项目设置和入口维护方式见 [Claude Code 使用说明](../.claude/references/README.md)。
 
 | 技能 | 使用场景 |
 | --- | --- |

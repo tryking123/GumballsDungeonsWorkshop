@@ -1,0 +1,13 @@
+不思议迷宫工坊 1.0.0 · Windows 11 x64 便携版
+
+解压后双击 GumballsWorkshop.exe，无需安装 .NET、登录或联网。首次启动会解压内置运行时组件，可能稍慢。
+
+程序自动查找本机 Steam 游戏目录。找不到时点击“选择游戏目录”，选中包含 images 和 audio 的 slime 文件夹。可以在 Steam 游戏属性中浏览本地文件来定位它。
+
+左侧按来源分类，“标准图片”跨分类筛选文件头匹配的图片。搜索框支持文件名、后缀和相对路径，例如 images/item/。右侧可预览标准图片的首帧、查看文本片段、试听 MP3 和复制路径。特殊格式只显示文件信息。切换素材会停止播放。
+
+当前版本只读，不修改存档或游戏配置。创作、AI 和社区上传下载尚未实现。
+手动选择的目录记在 %LOCALAPPDATA%\GumballsWorkshop\game-directory.txt。关闭程序即可替换或删除便携版，删除该文本文件可清除目录记录。
+
+源码项目 https://github.com/tryking123/GumballsDungeonsWorkshop
+本版对应源码标签 v1.0.0。软件使用 GNU GPL v3，见 LICENSE.txt。游戏原件不在分发包内。

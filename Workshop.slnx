@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Workshop.Core/Workshop.Core.csproj" />
+  <Project Path="src/Workshop.Infrastructure/Workshop.Infrastructure.csproj" />
+  <Project Path="src/Workshop.Desktop/Workshop.Desktop.csproj" />
+</Solution>

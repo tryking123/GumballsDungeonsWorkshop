@@ -31,7 +31,7 @@ public sealed class LocalFiles
         this.root = LocalPath(root);
         save = IsAccount(key);
         if (!save && key is not ("pet" or "skill" or "camp" or "item" or "property" or "equip"
-            or "pet_certificate" or "pet_food" or "monster"))
+            or "pet_certificate" or "pet_food" or "monster" or "suit"))
             throw new ArgumentException("不支持此文件类型。", nameof(key));
         Target = save ? Path.Combine(SaveRoot, key, "gumball.txt")
             : Path.Combine(this.root, "src", "game", "csv", key + ".luac");

@@ -36,8 +36,8 @@ internal static class Equipment
             if (!names.TryGetValue(id, out string? name) || fields.Any(f => !f.IsValid))
                 throw new InvalidDataException($"装备 {Decode(id)} 的名称或加值无效。");
             string hint = row.Contains("\n[\"pocf\"]=99\n", StringComparison.Ordinal)
-                ? "要改局外证书带来的出战加成，请到「道具 · 证书累计加成」按冈布奥类型和阶位编辑。实测只改这里的冒险者之证Ⅰ，新档魔法上限没有改变。"
-                : "调整该编号装备已有的加值。阶位、负面效果、套装及其他规则保持不变。";
+                ? "这里只调整装备加值。实测修改冒险者之证Ⅰ后，新档魔法上限没有改变。"
+                : "这里只调整单件装备的加值。整套加成请到「装备 · 套装属性」按套装或部件名查找。";
             entries.Add(new($"{name}  ·  {Decode(id)}", $"{rank} 阶装备。"
                 + (fields.Length == 0 ? "没有可编辑的效果。" : hint), fields));
         }

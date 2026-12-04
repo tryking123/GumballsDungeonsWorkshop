@@ -27,6 +27,7 @@
 | `docs/` | 产品范围、AI 开发和 Git 工作规范 |
 | `templates/` | 社区贡献的冈爆、道具、地图模板及配套素材 |
 | `.agents/skills/` | 项目专用 AI 技能 |
+| [`.claude/`](.claude/references/README.md) | Claude Code 项目规则、设置和技能入口 |
 | `.github/` | Issue 和 PR 模板 |
 
 ## 本地开发

@@ -1,0 +1,4 @@
+interface:
+  display_name: "游戏内验证"
+  short_description: "使用独立测试档启动游戏，核对编辑前后效果并验证数据还原"
+  default_prompt: "使用 $validate-game 验证本地编辑是否在实际游戏中生效。"

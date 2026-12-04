@@ -15,7 +15,7 @@ public sealed class BrowserModel(IAssetSource source) : INotifyPropertyChanged
     public Category[] Categories => catalog.Categories;
     public bool Busy => scan != null;
     public bool Idle => !Busy;
-    public string ModeLabel => $"●   只读模式      v{typeof(BrowserModel).Assembly.GetName().Version!.ToString(3)}";
+    public string ModeLabel => $"素材只读   ·   v{typeof(BrowserModel).Assembly.GetName().Version!.ToString(3)}";
     public string Root { get; private set; } = "";
     public Asset[] Results { get; private set; } = [];
     public string Status { get; private set; } = "请选择游戏安装目录";

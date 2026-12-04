@@ -8,7 +8,8 @@ namespace Workshop.Desktop;
 
 public partial class EditorWindow : Window
 {
-    private sealed record Source(string Name, string Key, bool SalesOnly = false);
+    private enum View { All, Sales, Bosses, Monsters }
+    private sealed record Source(string Name, string Key, View Scope = View.All);
 
     private readonly string root;
     private readonly string initial;
@@ -45,8 +46,9 @@ public partial class EditorWindow : Window
             new("道具 · 装备属性", "equip"),
             new("道具 · 证书累计加成", "pet_certificate"),
             new("道具 · 喂食效果", "pet_food"),
-            new("地图 Boss · 基础属性", "monster"),
-            new("出售收益 · 金币与钻石", "item", SalesOnly: true)
+            new("地图 Boss · 属性、技能与掉落", "monster", View.Bosses),
+            new("地图怪物 · 成长、技能与掉落", "monster", View.Monsters),
+            new("出售收益 · 金币与钻石", "item", View.Sales)
         };
         int saveIndex = sources.Count;
         try
@@ -116,14 +118,20 @@ public partial class EditorWindow : Window
         {
             SaveCard.Visibility = Visibility.Visible;
             LabelBox.Text = "进度快照";
-            Info.Text = current.Fingerprint;
+            Info.Text = current.Fingerprint + "\n" + current.Files.HistoryNotice();
         }
         else
         {
             var entries = current.Table!.Entries;
-            visibleEntries = active.SalesOnly ? entries
-                .Select(e => e with { Fields = e.Fields.Where(f => f.Label is "单件金币" or "单件钻石").ToArray() })
-                .Where(e => e.Fields.Count > 0).ToArray() : entries;
+            visibleEntries = active.Scope switch
+            {
+                View.Sales => entries
+                    .Select(e => e with { Fields = e.Fields.Where(f => f.Label is "单件金币" or "单件钻石").ToArray() })
+                    .Where(e => e.Fields.Count > 0).ToArray(),
+                View.Bosses => entries.Where(e => e.IsBoss).ToArray(),
+                View.Monsters => entries.Where(e => !e.IsBoss).ToArray(),
+                _ => entries
+            };
             TableCard.Visibility = Visibility.Visible;
             ShowMatches(previous);
         }
@@ -159,6 +167,24 @@ public partial class EditorWindow : Window
         if (CopyLevels != null) CopyLevels.Visibility =
             Entries.SelectedItem is EditEntry { LevelGroup: not null, Fields.Count: > 0 }
                 ? Visibility.Visible : Visibility.Collapsed;
+        if (FieldGroups == null) return;
+        var previous = FieldGroups.SelectedItem as string;
+        var groups = (Entries.SelectedItem as EditEntry)?.Fields.Select(f => f.Group)
+            .Where(g => g.Length != 0).Distinct().ToList() ?? [];
+        FieldGroups.Visibility = groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        groups.Insert(0, "全部字段");
+        FieldGroups.ItemsSource = groups;
+        FieldGroups.SelectedItem = previous != null && groups.Contains(previous) ? previous : groups[0];
+        SelectGroup(sender, e);
+    }
+
+    private void SelectGroup(object sender, SelectionChangedEventArgs e)
+    {
+        if (FieldList == null) return;
+        var fields = (Entries.SelectedItem as EditEntry)?.Fields;
+        FieldList.ItemsSource = FieldGroups.SelectedIndex > 0
+            ? fields?.Where(f => f.Group == (string)FieldGroups.SelectedItem).ToArray() : fields;
+        Details.ScrollToTop();
     }
 
     private void CopyDraft(object sender, RoutedEventArgs e)

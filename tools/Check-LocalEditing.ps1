@@ -57,12 +57,36 @@ $food.Fields[0].Value = '攻击'
 $food.Fields[1].Value = '3'
 Check ($s.Preview($null).Summary.Contains('2 项字段变化')) '喂食效果编辑失败'
 
-$s = OpenTable monster 273
+$s = OpenTable monster 3789
+Check (@($s.Table.Entries | Where-Object IsBoss).Count -eq 275) '首领分类错误'
 $boss = $s.Table.Entries | Where-Object { $_.Matches('冒险者之森') -and $_.Title -like '* 8001 *' }
 $boss.Fields[0].Value = '76'
 Check ($s.Preview($null).Summary.Contains('150  →  76')) '地图首领编辑失败'
 $boss.Fields[0].Value = '0'
 Check (!$boss.Fields[0].IsValid) '允许了生命值为零的首领'
+$boss.Fields[0].Value = $boss.Fields[0].Original
+$boar = $s.Table.Entries | Where-Object Title -like '野猪  ·  1  ·*'
+Check (!$boar.IsBoss -and $boar.Matches('冒险者之森')) '地图怪物关联错误'
+($boar.Fields | Where-Object Label -eq '基础攻击').Value = '1.35'
+($boar.Fields | Where-Object Label -eq '成长规则').Value = '特殊成长'
+($boar.Fields | Where-Object Label -eq '技能 1').Value = '无'
+($boar.Fields | Where-Object Label -eq '道具掉落 · 道具').Value = '蜂巢 · 7288'
+($boar.Fields | Where-Object Label -eq '道具掉落 · 数量').Value = '2'
+Check ($s.Preview($null).Summary.Contains('5 项字段变化')) '怪物跨分组编辑失败'
+$count = $boar.Fields | Where-Object Label -eq '道具掉落 · 数量'
+$count.Value = '6'
+Check (!$count.IsValid) '怪物道具掉落数量越界'
+$count.Value = '2'
+$first = $boar.Fields | Where-Object Label -eq '技能 1'
+$extra = $boar.Fields | Where-Object Label -eq '新增技能'
+$first.Value = $first.Original
+$extra.Value = $first.Value
+$rejected = $false
+try { $null = $s.Table.Render() }
+catch [IO.InvalidDataException] { $rejected = $true }
+Check $rejected '同一怪物重复技能被接受'
+$extra.Value = '满血复活一次【怪】 · 15408'
+Check ($s.Preview($null).Summary.Contains($extra.Value)) '怪物新增技能预览失败'
 
 $s = OpenTable skill 7080
 $king = $s.Table.Entries | Where-Object Title -like '国王天赋*' | Select-Object -First 1
@@ -78,12 +102,15 @@ $text = [Text.Encoding]::UTF8.GetString($bytes)
 Check ($text.Contains("cbdc:51`n7`n93`n-9{")) '数字映射方向错误'
 Check ($text.Contains("cbdc:456`n9`n1`n-9{")) '新增效果错误'
 $again = [Workshop.Infrastructure.GameTables]::Open($GameDirectory, 'skill', $bytes)
+$vine = $again.Entries | Where-Object Title -like '*  ·  11248  ·  *'
+$vine.Fields[0].Value = '29'
 $next = $again.Entries | Where-Object Title -like '冒险者天赋*' | Select-Object -First 1
 $next.Fields[-2].Value = $next.Fields[-2].Options | Where-Object { $_ -like '*原码 9067' }
 $next.Fields[-1].Value = '5'
 $second = $again.Render()
 Check ([Text.Encoding]::UTF8.GetString($second).Contains("cbdc:9067`n9`n0`n-9{")) '套装减件参考写法不一致'
-$null = [Workshop.Infrastructure.GameTables]::Open($GameDirectory, 'skill', $second)
+$reopened = [Workshop.Infrastructure.GameTables]::Open($GameDirectory, 'skill', $second)
+Check (($reopened.Entries | Where-Object Title -like '*  ·  11248  ·  *').Fields[0].Value -eq '29') '道具层数复读失败'
 $hero = $again.Entries | Where-Object Title -like '英雄王天赋*' | Select-Object -First 1
 $hero.Fields[1].Value = '10'
 Check (!$hero.Fields[1].IsValid) '套装天赋等级越界'

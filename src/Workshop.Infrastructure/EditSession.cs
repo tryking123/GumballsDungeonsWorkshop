@@ -71,7 +71,11 @@ public sealed class EditSession
         var summary = new StringBuilder();
         if (backup != null) summary.AppendLine($"恢复来源  {backup.Display}\n{backup.Path}\n");
         summary.AppendLine($"当前文件  {Fingerprint}\n写入内容  {Describe(updated)}\n");
-        if (IsSave) summary.AppendLine("替换当前角色档 gumball.txt，游戏内历史自动档保持原样。无法比较内部字段，恢复后请在游戏中核对。");
+        if (IsSave)
+        {
+            summary.AppendLine("替换当前角色档 gumball.txt，游戏内历史自动档保持原样。无法比较内部字段，恢复后请在游戏中核对。");
+            summary.AppendLine(Files.HistoryNotice());
+        }
         else if (Table == null) summary.AppendLine("当前内容无法解析，将整表恢复为所选备份。");
         else
         {
@@ -89,8 +93,10 @@ public sealed class EditSession
                     if (old == current) continue;
                     // 调整数值而未更改选项时，仍显示该槽位对应的属性或效果。
                     var slot = label.Split(" · ", 2)[0];
-                    var option = slot != label ? newFields.GetValueOrDefault(slot) : null;
-                    string context = option != null && oldFields.GetValueOrDefault(slot) == option
+                    string contextLabel = label.EndsWith(" · 数量", StringComparison.Ordinal)
+                        ? slot + " · 道具" : slot;
+                    var option = contextLabel != label ? newFields.GetValueOrDefault(contextLabel) : null;
+                    string context = option != null && oldFields.GetValueOrDefault(contextLabel) == option
                         ? $"（{option}）" : "";
                     summary.AppendLine($"{before.Title}  ·  {label}{context}\n    {old ?? "无"}  →  {current ?? "无"}\n");
                     count++;
@@ -98,6 +104,7 @@ public sealed class EditSession
             }
             if (count == 0 && backup == null) throw new InvalidDataException("未找到有效的字段变化。");
             if (key == "item") summary.Insert(0, "物品买卖价格和出售收益共用同一文件，整表恢复会同时影响两页。\n\n");
+            if (key == "monster") summary.Insert(0, "地图怪物和 Boss 共用同一文件。改动影响所有引用对应编号的地图，恢复将还原整表。\n\n");
             summary.Insert(0, $"全局配置  ·  {count:N0} 项字段变化\n\n");
         }
         return new(summary.ToString(), () => Files.Apply(original, updated, data => Parse(data), backup));

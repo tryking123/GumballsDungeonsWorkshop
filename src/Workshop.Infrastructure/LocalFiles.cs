@@ -62,6 +62,25 @@ public sealed class LocalFiles
         return ReadFile(Target);
     }
 
+    /// <summary>只枚举同账号游戏自动档的文件名，不推断载入顺序，也不把历史档当作工坊快照。</summary>
+    public string HistoryNotice()
+    {
+        if (!save) return "";
+        string path = Path.Combine(Path.GetDirectoryName(Target)!, "gumball_backup");
+        try
+        {
+            CheckPath(path, allowMissing: true);
+            int count = Directory.Exists(path) ? Directory.EnumerateFiles(path, "gumball_back*.txt")
+                .Count(f => Regex.IsMatch(Path.GetFileName(f), @"\Agumball_back[0-9]+\.txt\z")) : 0;
+            return count == 0 ? "未检测到游戏历史自动档。" :
+                $"发现 {count} 个游戏历史自动档文件。恢复当前档后，载入列表仍可能出现较新的历史进度。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "无法检查游戏历史自动档。请在游戏中核对载入的进度。";
+        }
+    }
+
     public string Snapshot(byte[] original, string label)
     {
         CheckOffline();

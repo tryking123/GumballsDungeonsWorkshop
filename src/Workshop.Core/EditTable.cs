@@ -3,15 +3,17 @@ using System.Globalization;
 
 namespace Workshop.Core;
 
-/// <summary>一个可枚举或有整数范围的字段。草稿始终使用玩家看到的数值。</summary>
+/// <summary>一个选项或受范围限制的数字字段。草稿始终使用玩家看到的数值。</summary>
 public sealed class EditField(string label, string original, IReadOnlyList<string>? options = null,
-    int min = 0, int max = 999999) : INotifyPropertyChanged
+    int min = 0, int max = 999999, bool allowDecimal = false) : INotifyPropertyChanged
 {
     public string Label => label;
+    public string Group { get; set; } = "";
     public string Original { get; } = original;
     public IReadOnlyList<string>? Options => options;
     private Func<int>? limit;
-    public string Hint => options == null ? $"{min} 至 {Maximum}" : "从列表选择";
+    public string Hint => options != null ? "从列表选择" :
+        $"{min} 至 {Maximum}" + (allowDecimal ? "，最多 2 位小数" : "");
     private int Maximum => limit?.Invoke() ?? max;
 
     public void SetLimitFrom(EditField choice, Func<string, int> lookup)
@@ -37,6 +39,9 @@ public sealed class EditField(string label, string original, IReadOnlyList<strin
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public bool IsValid => Options != null ? Options.Contains(Value)
+        : allowDecimal ? decimal.TryParse(Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            && value >= min && value <= Maximum && value.Scale <= 2
+            && Value == value.ToString(CultureInfo.InvariantCulture)
         : int.TryParse(Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n)
             && n >= min && n <= Maximum && Value == n.ToString(CultureInfo.InvariantCulture);
 }
@@ -44,6 +49,7 @@ public sealed class EditField(string label, string original, IReadOnlyList<strin
 public sealed record EditEntry(string Title, string Description, IReadOnlyList<EditField> Fields)
 {
     public string? LevelGroup { get; init; }
+    public bool IsBoss { get; init; }
     public bool Matches(string query) => Title.Contains(query, StringComparison.OrdinalIgnoreCase)
         || Description.Contains(query, StringComparison.OrdinalIgnoreCase)
         || Fields.Any(f => f.Label.Contains(query, StringComparison.OrdinalIgnoreCase)

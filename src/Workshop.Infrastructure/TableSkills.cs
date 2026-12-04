@@ -13,6 +13,9 @@ public static partial class GameTables
         @"|533\n(?:gppgwe|ygtsw|ygm,zc|ygm,yc|vfufrjf|vdvtf|gwwkbgwo)" +
         @"|532\n(?:zc|yc|jfgbwz,cdsrp))\n[0-9]{1,6}\n-9\n?\{\z");
     private const string None = "不新增";
+    // 无尽藤蔓枝条的道具表引用此技能，第二槽为前进层数。其他脚本保持原样。
+    private const string Vine = "99546";
+    private static readonly Regex Floors = new(@"\Arfmp,uiddb:([0-9]{1,2})\n9\{\z");
 
     private sealed record Effect(string Code, string Target, string Name, string Unit, int Max)
     {
@@ -25,7 +28,7 @@ public static partial class GameTables
 
     private static string EndSpacing(string value) => value.EndsWith("\n{", StringComparison.Ordinal) ? "\n" : "";
 
-    private static string[] SkillRows(string text)
+    internal static string[] SkillRows(string text)
     {
         var rows = text.Split(SkillPrefix);
         if (rows.Length != 7081) throw new InvalidDataException("技能表记录数不匹配。");
@@ -35,6 +38,8 @@ public static partial class GameTables
             return Slot.Replace(row, m =>
             {
                 string value = m.Groups[2].Value;
+                if (row.StartsWith(Vine + "\n", StringComparison.Ordinal) && Floors.IsMatch(value))
+                    return m.Groups[1].Value + "rfmp,uiddb:5\n9{\"";
                 return (add && value.Length == 0) || Editable.IsMatch(value)
                     ? m.Groups[1].Value + "\0" + EndSpacing(value) + "\"" : m.Value;
             });
@@ -45,7 +50,8 @@ public static partial class GameTables
 
     private static List<Effect> Effects(string[] rows, Dictionary<(string, string), string> words)
     {
-        var items = new HashSet<string>();
+        // 无尽藤蔓枝条、蜂巢和火把均有对应的迷宫道具配置。
+        var items = new HashSet<string> { Encode("15594"), Encode("7288"), Encode("7000") };
         var suits = new HashSet<string>();
         foreach (var row in rows.Skip(1))
             foreach (Match match in Slot.Matches(row))
@@ -91,6 +97,8 @@ public static partial class GameTables
         var entries = new List<EditEntry>();
         var groups = LevelGroups(rows);
         var edits = new Dictionary<int, List<SlotEdit>>();
+        EditField? vine = null;
+        int vineRow = 0;
         for (int i = 1; i < rows.Length; i++)
         {
             string row = rows[i];
@@ -103,6 +111,14 @@ public static partial class GameTables
             {
                 index++;
                 string value = match.Groups[2].Value;
+                if (Id(row) == Vine && Floors.Match(value) is { Success: true } jump)
+                {
+                    vineRow = i;
+                    vine = new EditField("使用后前进层数", Decode(jump.Groups[1].Value), min: 1, max: 29);
+                    if (!vine.IsValid) throw new InvalidDataException("无尽藤蔓枝条层数超出范围。");
+                    fields.Add(vine);
+                    continue;
+                }
                 string label = $"效果 {index}";
                 EditField choice, amount;
                 if (value.Length == 0)
@@ -138,7 +154,8 @@ public static partial class GameTables
             var kind = Scalar(row, "pocf") switch { "6" => "天赋", "0" => "专属技能", _ => "其他技能" };
             string title = $"{Title(words, "jesii", Id(row))}  ·  {Number(Scalar(row, "ifafi"))} 级";
             string description = kind + "。修改只作用于本行，影响所有使用该编号的角色。";
-            if (fields.Count == 0) description += "此行没有可编辑的效果。";
+            if (Id(row) == Vine) description += "道具 15594 的前进层数。特殊层可能无效，跳层可能错过地图事件。";
+            else if (fields.Count == 0) description += "此行没有可编辑的效果。";
             else
             {
                 description += "逐层获得按千分量填写，1000 为每层 1 件，300 约每 3 层 1 件。战吼填写 600 表示 60%。";
@@ -152,6 +169,9 @@ public static partial class GameTables
         return new(entries, () =>
         {
             var output = (string[])rows.Clone();
+            if (vine?.Changed == true)
+                output[vineRow] = output[vineRow].Replace("rfmp,uiddb:" + Encode(vine.Original) + "\n",
+                    "rfmp,uiddb:" + Encode(vine.Value) + "\n", StringComparison.Ordinal);
             foreach (var (i, slots) in edits)
                 // 从右向左替换，原始位置不受长度变化影响。
                 for (int j = slots.Count - 1; j >= 0; j--)

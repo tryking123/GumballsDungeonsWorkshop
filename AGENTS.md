@@ -18,6 +18,7 @@
 - 任务、缺陷分别记录在 `tasks/TODO.md` 和 `bugs/BUGS.md`；较大的协作事项可转为 GitHub Issue，并在清单中链接。
 - 详细流程见 `docs/ai-workflow.md`，Git 规则见 `docs/git-workflow.md`。
 - Git 分支使用 `develop` 集成日常改动，`main` 保存稳定发布版本；普通 PR 以 `develop` 为目标。
+- 代本仓库维护者提交或创建 PR 时，标题使用 `yyyy-MM-dd {代码类型} {功能点说明}`，代码类型和说明使用中文；PR 正文使用中文。此项目层级约定不强制其他贡献者遵守，详见 `docs/git-workflow.md`。
 - 任务技能索引见 `docs/skills.md`。规划用 `plan-task`；调查数据用 `inspect-game-data`；存档与配置编辑用 `edit-local-data`；冈爆自定义用 `custom-gumball`；道具自定义用 `custom-item`；安装包用 `windows-release`。对应文件位于 `.agents/skills/`。
 - 社区模板放在 `templates/`，贡献与审核按 `docs/template-contributions.md` 执行；AI 辅助提交使用 `contribute-template` 技能。
 

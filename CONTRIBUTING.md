@@ -10,7 +10,7 @@
 
 ## 提交代码
 
-1. 从最新 `develop` 创建分支，命名和提交格式见 `docs/git-workflow.md`。
+1. 从最新 `develop` 创建分支，命名和提交流程见 `docs/git-workflow.md`。
 2. 保持改动聚焦，并更新相关文档或任务状态。
 3. 运行适用的检查；在 PR 中准确写出已验证和未验证的部分。
 4. 日常 PR 以 `develop` 为目标分支，关联相应 Issue。界面改动附截图；发布时由维护者将 `develop` 合入 `main`。

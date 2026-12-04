@@ -1,0 +1,33 @@
+# 本机配置与敏感信息
+config/*.local.json
+config/*.local.yaml
+config/*.local.yml
+.env
+.env.*
+!.env.example
+
+# 构建产物与安装包
+dist/
+build/
+out/
+packaging/output/
+*.exe
+*.msi
+*.msix
+*.zip
+
+# 编辑器与缓存
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+__pycache__/
+node_modules/
+
+# 本地游戏与运行数据
+game/
+game-data/
+saves/
+logs/
+*.log

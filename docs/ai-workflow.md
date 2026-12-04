@@ -1,5 +1,7 @@
 # AI 开发流程
 
+需要拆分任务时，按[子智能体使用规范](subagents.md)确认委派权限、文件范围和验收责任。
+
 借鉴参考项目的“规划 → 设计 → 实现 → 审查 → 发布”流程，按本项目规模执行。
 
 ![GumballsDungeonsWorkshop AI 开发与社区模板贡献流程](images/ai-workflow.svg)

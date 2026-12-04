@@ -10,6 +10,8 @@ config/*.local.yml
 !.env.example
 
 # 构建产物与安装包
+bin/
+obj/
 dist/
 build/
 out/

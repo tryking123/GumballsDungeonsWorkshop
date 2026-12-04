@@ -1,10 +1,12 @@
 # GumballsDungeonsWorkshop
 
-面向 Steam 版《不思议迷宫》的开源 Windows 工具。项目处于初始化阶段，目前以开发电脑的 Windows 11 x64（构建号 26300）为首个支持目标，其他系统版本尚未验证。
+面向 Steam 版《不思议迷宫》的开源 Windows 工具。1.0.0 是只读素材浏览器，目标环境为 Windows 11 x64。
+
+[下载 1.0.0 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.0.0)。解压后双击 `GumballsWorkshop.exe`，即可自动查找游戏、分类搜索、预览标准图片和试听音频。详见[玩家说明](packaging/使用说明.txt)和[界面示例](docs/images/desktop-1.0.0.png)。
 
 本项目是社区项目，与游戏开发商、发行商及 Valve 无官方关联。仓库保存本项目代码、文档及经授权的社区模板和素材，不收录游戏安装文件、提取的游戏资源、存档或用户数据。
 
-## 目标
+## 后续目标
 
 1. 编辑用户自己的本地存档和基础游戏配置。
 2. 自定义冈爆及其局外养成：遵循统一的数据规范，同时允许自定义被动效果和出战效果。
@@ -15,17 +17,26 @@
 
 功能边界和分期见 [产品范围](docs/product-scope.md)。实际文件格式、可修改字段和游戏兼容性需要后续验证。
 
+## 使用与参与
+
+- 玩家从发布页下载便携包，无需安装 .NET、配置 AI 或登录。
+- 开发者可按[贡献指南](CONTRIBUTING.md)从源码改进功能、复现并修复问题。
+- 创作者可按[项目技能](docs/skills.md)使用自己的 AI 工具，也可在桌面软件里接入自己的 AI 服务。作品默认保存在本地，下载与投稿均由用户主动选择。
+
+安装向导、创作校验工具和线上内容库尚未发布，设计见[创作与素材分发方案](docs/content-distribution.md)。
+
 ## 目录
 
 | 路径 | 用途 |
 | --- | --- |
-| `src/` | 软件源代码；确定技术栈后再建立具体模块 |
+| `src/` | C# 桌面端源代码，模块划分见[架构说明](docs/architecture.md) |
 | `packaging/` | Windows 安装包制作脚本和说明 |
 | `tasks/` | 待办任务清单 |
 | `bugs/` | 缺陷清单 |
 | `config/` | 可提交的配置示例；本机配置不入库 |
 | `docs/` | 产品范围、AI 开发和 Git 工作规范 |
 | `templates/` | 社区贡献的冈爆、道具、地图模板及配套素材 |
+| `game-data/assets/` | [本地游戏素材映射](config/README.md)，在本机生成，不入库或打包 |
 | `.agents/skills/` | 项目专用 AI 技能 |
 | [`.claude/`](.claude/references/README.md) | Claude Code 项目规则、设置和技能入口 |
 | `.github/` | Issue 和 PR 模板 |
@@ -33,8 +44,8 @@
 ## 本地开发
 
 1. 使用 Windows 11 x64 开发环境。
-2. 将 `config/config.example.json` 复制为 `config/config.local.json`，填写本机游戏目录。开发电脑上的目录为 `F:\steam\steamapps\common\slime`，此路径仅用于本地配置。
-3. 从 [`tasks/TODO.md`](tasks/TODO.md) 选择任务。技术栈和可运行程序尚未确定，因此当前没有构建或安装命令。
+2. 安装 .NET 10 x64 SDK，在仓库根目录运行 `dotnet run --project src/Workshop.Desktop`。见[源码说明](src/README.md)和[打包说明](packaging/README.md)。
+3. 可选用[素材映射脚本](config/README.md)生成本机索引。桌面端直接读取游戏目录，无需先生成索引。开发进度见[任务清单](tasks/TODO.md)。
 
 贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。本项目代码按 [GNU GPL v3](LICENSE) 授权；游戏文件不在此授权范围内。
 

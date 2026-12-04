@@ -2,11 +2,11 @@
 
 面向 Steam 版《不思议迷宫》的开源 Windows 11 x64 工具。
 
-[下载 1.2.0 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.2.0) · [版本记录](版本记录/README.md) · [玩家说明](packaging/使用说明.txt)
+[下载 1.2.1 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.2.1) · [版本记录](版本记录/README.md) · [玩家说明](packaging/使用说明.txt)
 
 解压后双击 `GumballsWorkshop.exe`。可自动查找游戏、分类搜索、预览标准图片和试听音频。[鸣钟序幕](docs/images/prelude.png)可以自动播放，点击展开本段，再点击进入下一段。主窗口左下角可检查正式版更新，或预览反馈并通过 GitHub 网页提交。
 
-1.2.0 支持同账号当前档快照和恢复，以及冈布奥、技能、阵营、道具效果、价格、装备、证书、喂食和地图怪物与 Boss 编辑。**本地编辑仅支持 Steam 构建 25202915，不能直接修改角色余额和星级。** 操作、风险与实测范围见[本地编辑说明](docs/local-editing.md)。
+当前源码支持同账号当前档快照和恢复，以及冈布奥、技能、阵营、道具使用效果、单件装备和套装属性、地图怪物与 Boss 编辑。**本地编辑仅支持 Steam 构建 25202915，不能直接修改角色余额和星级。** 操作、风险与实测范围见[本地编辑说明](docs/local-editing.md)。
 
 本项目是社区项目，与游戏开发商、发行商及 Valve 无官方关联。仓库保存本项目代码、文档及经授权的社区模板和素材，不收录游戏安装文件、提取的游戏资源、存档或用户数据。
 
@@ -39,6 +39,7 @@
 | `bugs/` | 缺陷清单 |
 | `config/` | 可提交的配置示例；本机配置不入库 |
 | `docs/` | 产品范围、AI 开发和 Git 工作规范 |
+| [`specification/`](specification/README.md) | 技能描述与效果的键值、占位符和扩展规范 |
 | `templates/` | 社区贡献的冈爆、道具、地图模板及配套素材 |
 | `game-data/assets/` | [本地游戏素材映射](config/README.md)，在本机生成，不入库或打包 |
 | `.agents/skills/` | 项目专用 AI 技能 |

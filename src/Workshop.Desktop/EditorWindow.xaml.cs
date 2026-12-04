@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Workshop.Core;
 using Workshop.Infrastructure;
 
@@ -8,7 +10,7 @@ namespace Workshop.Desktop;
 
 public partial class EditorWindow : Window
 {
-    private enum View { All, Sales, Bosses, Monsters }
+    private enum View { All, Bosses, Monsters }
     private sealed record Source(string Name, string Key, View Scope = View.All);
 
     private readonly string root;
@@ -31,6 +33,13 @@ public partial class EditorWindow : Window
     private void Start(object sender, RoutedEventArgs e)
     {
         if (Owner != null) Resources.MergedDictionaries.Add(Owner.Resources);
+        // 在主窗口样式加载后给候选项整行挂上提示。列表回收控件时按当前选项重新读取。
+        var optionStyle = new Style(typeof(ListBoxItem), TryFindResource(typeof(ListBoxItem)) as Style);
+        optionStyle.Setters.Add(new Setter(ToolTipProperty, ""));
+        optionStyle.Setters.Add(new Setter(ToolTipService.InitialShowDelayProperty, 250));
+        optionStyle.Setters.Add(new Setter(ToolTipService.ShowDurationProperty, 60000));
+        optionStyle.Setters.Add(new EventSetter(ToolTipOpeningEvent, new ToolTipEventHandler(ShowOptionHint)));
+        Options.ItemContainerStyle = optionStyle;
         ListSources(initial == "save");
     }
 
@@ -42,13 +51,10 @@ public partial class EditorWindow : Window
             new("技能 · 天赋与效果", "skill"),
             new("阵营 · 调整归属", "camp"),
             new("道具 · 使用效果", "property"),
-            new("道具 · 物品买卖价格", "item"),
             new("道具 · 装备属性", "equip"),
-            new("道具 · 证书累计加成", "pet_certificate"),
-            new("道具 · 喂食效果", "pet_food"),
+            new("装备 · 套装属性", "suit"),
             new("地图 Boss · 属性、技能与掉落", "monster", View.Bosses),
-            new("地图怪物 · 成长、技能与掉落", "monster", View.Monsters),
-            new("出售收益 · 金币与钻石", "item", View.Sales)
+            new("地图怪物 · 成长、技能与掉落", "monster", View.Monsters)
         };
         int saveIndex = sources.Count;
         try
@@ -66,8 +72,13 @@ public partial class EditorWindow : Window
         MessageBox.Show(this, "放弃当前表所有未写入的修改？", "未保存的草稿",
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
-    private void CheckClose(object? sender, CancelEventArgs e) =>
+    private void CheckClose(object? sender, CancelEventArgs e)
+    {
+        // 参数键平时在失焦后改名，直接关窗时也要计入未保存草稿。
+        if (Keyboard.FocusedElement is TextBox { DataContext: TextParameter } input)
+            input.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
         e.Cancel = !Surface.IsEnabled || !CanDiscard();
+    }
 
     private async void Switch(object sender, SelectionChangedEventArgs e)
     {
@@ -125,9 +136,6 @@ public partial class EditorWindow : Window
             var entries = current.Table!.Entries;
             visibleEntries = active.Scope switch
             {
-                View.Sales => entries
-                    .Select(e => e with { Fields = e.Fields.Where(f => f.Label is "单件金币" or "单件钻石").ToArray() })
-                    .Where(e => e.Fields.Count > 0).ToArray(),
                 View.Bosses => entries.Where(e => e.IsBoss).ToArray(),
                 View.Monsters => entries.Where(e => !e.IsBoss).ToArray(),
                 _ => entries
@@ -152,7 +160,7 @@ public partial class EditorWindow : Window
     {
         if (session?.Table == null) return;
         string query = Search.Text.Trim();
-        var rows = visibleEntries.Where(e => (EditableOnly.IsChecked != true || e.Fields.Count > 0)
+        var rows = visibleEntries.Where(e => (EditableOnly.IsChecked != true || e.Fields.Count > 0 || e.SkillText != null)
             && e.Matches(query)).ToArray();
         Count.Text = $"{rows.Length:N0} / {visibleEntries.Count:N0} 项";
         Entries.ItemsSource = rows;
@@ -165,7 +173,7 @@ public partial class EditorWindow : Window
     {
         Details?.ScrollToTop();
         if (CopyLevels != null) CopyLevels.Visibility =
-            Entries.SelectedItem is EditEntry { LevelGroup: not null, Fields.Count: > 0 }
+            Entries.SelectedItem is EditEntry { LevelGroup: not null } entry && (entry.Fields.Count > 0 || entry.SkillText != null)
                 ? Visibility.Visible : Visibility.Collapsed;
         if (FieldGroups == null) return;
         var previous = FieldGroups.SelectedItem as string;
@@ -201,13 +209,96 @@ public partial class EditorWindow : Window
     private void ResetField(object sender, RoutedEventArgs e)
     {
         var field = (EditField)((Button)sender).DataContext;
-        field.Value = field.Original;
+        field.Value = field.ResetValue;
+    }
+
+    private void AddParameter(object sender, RoutedEventArgs e)
+    {
+        var description = (SkillText)GameDescription.DataContext;
+        if (description.Parameters.Count >= 64)
+        {
+            Status.Text = "每条描述最多可添加 64 个参数。";
+            return;
+        }
+        InsertToken(description.AddParameter().Token);
+    }
+
+    private void InsertParameter(object sender, RoutedEventArgs e) =>
+        InsertToken(((TextParameter)((Button)sender).DataContext).Token);
+
+    private void ShowReferences(object sender, RoutedEventArgs e)
+    {
+        if (GameDescription.DataContext is not SkillText draft) return;
+        var menu = BuildReferenceMenu(draft);
+        menu.PlacementTarget = (Button)sender;
+        menu.IsOpen = true;
+    }
+
+    private ContextMenu BuildReferenceMenu(SkillText draft)
+    {
+        var menu = new ContextMenu { Placement = PlacementMode.Bottom };
+        foreach (var reference in draft.GetReferences())
+        {
+            var item = new MenuItem { Header = $"{reference.Token}   {reference.Label}" };
+            item.Click += (_, _) => InsertToken(reference.Token);
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count == 0)
+            menu.Items.Add(new MenuItem { Header = "当前没有可引用的效果", IsEnabled = false });
+        return menu;
+    }
+
+    private void ConfirmKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        ((TextBox)sender).GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        e.Handled = true;
+    }
+
+    private void InsertToken(string token)
+    {
+        int start = GameDescription.SelectionStart;
+        GameDescription.Focus();
+        GameDescription.SelectedText = token;
+        GameDescription.Select(start + token.Length, 0);
+    }
+
+    private void RemoveParameter(object sender, RoutedEventArgs e) =>
+        ((SkillText)GameDescription.DataContext).RemoveParameter((TextParameter)((Button)sender).DataContext);
+
+    private void ResetSkillText(object sender, RoutedEventArgs e) =>
+        ((SkillText)GameDescription.DataContext).Reset();
+
+    private void EditNote(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        NotePopup.PlacementTarget = button;
+        NotePopup.DataContext = button.DataContext;
+        NotePopup.IsOpen = true;
+    }
+
+    private void FocusNote(object? sender, EventArgs e) => NoteInput.Focus();
+
+    private void CloseNote(object sender, RoutedEventArgs e) => NotePopup.IsOpen = false;
+
+    private void ClearNoteTarget(object? sender, EventArgs e)
+    {
+        NotePopup.DataContext = null;
+        NotePopup.PlacementTarget = null;
+    }
+
+    private void NoteKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        NotePopup.IsOpen = false;
+        e.Handled = true;
     }
 
     private void Pick(object sender, RoutedEventArgs e)
     {
         picking = (EditField)((Button)sender).DataContext;
         PickTitle.Text = picking.Label + "  ·  按名称或编号筛选";
+        PickHint.Visibility = picking.OptionHints is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         Editor.Visibility = Visibility.Collapsed;
         Picker.Visibility = Visibility.Visible;
         OptionQuery.Clear();
@@ -223,6 +314,19 @@ public partial class EditorWindow : Window
         Options.ItemsSource = picking.Options!.Where(o =>
             o.Contains(OptionQuery.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
         Options.SelectedIndex = Options.Items.Count > 0 ? 0 : -1;
+    }
+
+    private void ShowOptionHint(object sender, ToolTipEventArgs e)
+    {
+        var owner = (FrameworkElement)sender;
+        string? hint = owner.DataContext switch
+        {
+            EditField field => field.SelectedHint,
+            string option => picking?.OptionHints?.GetValueOrDefault(option),
+            _ => null
+        };
+        if (string.IsNullOrWhiteSpace(hint)) { e.Handled = true; return; }
+        owner.ToolTip = new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, MaxWidth = 400, Margin = new Thickness(6) };
     }
 
     private void Choose(object sender, RoutedEventArgs e)

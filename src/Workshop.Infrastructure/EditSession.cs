@@ -52,6 +52,7 @@ public sealed class EditSession
             "property" => UsableItems.Open(root, data),
             "pet_food" => Consumables.Open(root, data),
             "equip" => Equipment.Open(root, data),
+            "suit" => EquipmentSets.Open(root, data),
             "pet_certificate" => Certificate.Open(root, data),
             "monster" => MapBosses.Open(root, data),
             _ => GameTables.Open(root, key, data)
@@ -69,6 +70,13 @@ public sealed class EditSession
             throw new InvalidOperationException("与当前内容相同，无需写入。");
         var next = Parse(updated);
         var summary = new StringBuilder();
+        if (key == "suit")
+        {
+            if (EquipmentSetTriggers.HasRules(updated))
+                summary.AppendLine("此套装表含工坊内置的计数逻辑，游戏加载后按套装编号应用触发条件。只改 suit.luac。背包部件按编号去重，单件属性和融合要求保持原样。\n");
+            else if (EquipmentSetTriggers.HasRules(original))
+                summary.AppendLine("将移除工坊套装计数逻辑，全部套装恢复游戏原有触发条件。\n");
+        }
         if (backup != null) summary.AppendLine($"恢复来源  {backup.Display}\n{backup.Path}\n");
         summary.AppendLine($"当前文件  {Fingerprint}\n写入内容  {Describe(updated)}\n");
         if (IsSave)
@@ -103,16 +111,24 @@ public sealed class EditSession
                 }
             }
             if (count == 0 && backup == null) throw new InvalidDataException("未找到有效的字段变化。");
-            if (key == "item") summary.Insert(0, "物品买卖价格和出售收益共用同一文件，整表恢复会同时影响两页。\n\n");
             if (key == "monster") summary.Insert(0, "地图怪物和 Boss 共用同一文件。改动影响所有引用对应编号的地图，恢复将还原整表。\n\n");
             summary.Insert(0, $"全局配置  ·  {count:N0} 项字段变化\n\n");
         }
         return new(summary.ToString(), () => Files.Apply(original, updated, data => Parse(data), backup));
     }
 
-    private static Dictionary<string, string> Values(EditEntry entry) => entry.Fields
-        .Where(f => !f.Label.StartsWith("新增", StringComparison.Ordinal))
-        .ToDictionary(f => f.Label, f => f.Original);
+    private static Dictionary<string, string> Values(EditEntry entry)
+    {
+        var values = entry.Fields.Where(f => f.OriginallyVisible && !f.Label.StartsWith("新增", StringComparison.Ordinal))
+            .ToDictionary(f => f.Label, f => f.Original);
+        if (entry.SkillText is { } text)
+        {
+            values.Add("游戏描述", text.OriginalPreview);
+            if (text.OriginalParameters.Length > 0 || text.Original.Contains('{'))
+                values.Add("描述模板", (text.Original + "\n    " + text.OriginalParameters).TrimEnd());
+        }
+        return values;
+    }
 
     private static string Describe(byte[] data) =>
         $"{data.Length:N0} 字节  ·  SHA-256  {Convert.ToHexStringLower(SHA256.HashData(data))}";

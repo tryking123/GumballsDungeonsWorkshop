@@ -59,9 +59,17 @@
      <Image Source="Workshop.ico" Width="38" Height="38"/>
      <TextBlock Text="不思议迷宫工坊" FontSize="18" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
     </StackPanel>
-    <TextBlock Text="本地素材分类" Foreground="#A4C7C6" Margin="11,26,0,0"/>
+    <Button Content="本地存档" Tag="save" Click="EditLocal" Margin="0,20,8,6" IsEnabled="{Binding Idle}"/>
+    <Button Content="冈布奥、道具与地图" Tag="pet" Click="EditLocal" Margin="0,0,8,0" IsEnabled="{Binding Idle}"/>
+    <TextBlock Text="本地素材分类" Foreground="#A4C7C6" Margin="11,20,0,0"/>
    </StackPanel>
-   <TextBlock DockPanel.Dock="Bottom" Text="{Binding ModeLabel}" Foreground="#90DAC8" Margin="26,16"/>
+   <StackPanel DockPanel.Dock="Bottom" Margin="16,12,16,16">
+    <TextBlock Text="{Binding ModeLabel}" Foreground="#90DAC8" Margin="8,0,0,10"/>
+    <UniformGrid Columns="2">
+     <Button Content="在线更新" Click="UpdateApp" Padding="6,8" Margin="0,0,3,0"/>
+     <Button Content="提交反馈" Click="Feedback" Padding="6,8" Margin="3,0,0,0"/>
+    </UniformGrid>
+   </StackPanel>
    <ListBox Margin="12,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
             ItemContainerStyle="{StaticResource SidebarItem}" AutomationProperties.Name="素材分类">
     <ListBox.ItemTemplate><DataTemplate>

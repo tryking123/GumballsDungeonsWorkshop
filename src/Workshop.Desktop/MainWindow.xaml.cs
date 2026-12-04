@@ -39,6 +39,24 @@ public partial class MainWindow : Window
         }
     }
 
+    private void EditLocal(object sender, RoutedEventArgs e)
+    {
+        if (model.Root.Length == 0)
+        {
+            MessageBox.Show(this, "请先选择 Steam 游戏安装目录。");
+            return;
+        }
+        new EditorWindow(model.Root, (string)((Button)sender).Tag) { Owner = this }.ShowDialog();
+    }
+
+    private void UpdateApp(object sender, RoutedEventArgs e)
+    {
+        if (new UpdateWindow { Owner = this }.ShowDialog() == true) Close();
+    }
+
+    private void Feedback(object sender, RoutedEventArgs e) =>
+        new FeedbackWindow(OnlineUpdates.CurrentVersion) { Owner = this }.ShowDialog();
+
     private async void Browse(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "选择不思议迷宫安装目录（slime）" };

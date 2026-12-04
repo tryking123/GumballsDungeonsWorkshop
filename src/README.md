@@ -1,3 +1,10 @@
 # 软件源代码
 
-此目录用于软件本体的源代码。技术栈和功能边界在首个实现任务中确定，再建立具体模块、构建文件和对应说明。游戏安装目录及其资源不得复制到这里。
+Windows 11 x64 安装 .NET 10 SDK 后，在仓库根目录运行：
+
+```powershell
+dotnet build Workshop.slnx -c Release
+dotnet run --project src/Workshop.Desktop
+```
+
+Core 提供素材模型、分类和搜索。Infrastructure 定位 Steam 库、扫描文件并识别图片签名。Desktop 使用 WPF 绑定扫描状态与结果，按需显示预览。后续规划见[桌面端架构](../docs/architecture.md)。游戏原件不得复制到这里。

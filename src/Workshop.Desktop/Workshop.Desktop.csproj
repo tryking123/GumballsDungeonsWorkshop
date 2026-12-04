@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>GumballsWorkshop</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>Workshop.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Workshop.ico" />
+    <ProjectReference Include="../Workshop.Core/Workshop.Core.csproj" />
+    <ProjectReference Include="../Workshop.Infrastructure/Workshop.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

@@ -27,10 +27,11 @@ internal static class MapBosses
         if (rows.Length != 4127 || text.Contains('\0') || rows.Any(row => row.Length > 4096))
             throw new InvalidDataException("怪物表格式不匹配。");
 
-        var words = Regex.Matches(Localization(root), """\["(ydrjpfb|vkrtfdr,gbfg|jesii),([0-9]+),9"\]="([^"]*)""")
+        string localization = Localization(root);
+        var words = Regex.Matches(localization, """\["(ydrjpfb|vkrtfdr,gbfg|jesii),([0-9]+),9"\]="([^"]*)""")
             .ToDictionary(m => (m.Groups[1].Value, m.Groups[2].Value), m => Decode(m.Groups[3].Value));
         var maps = References(root, words);
-        var skills = new MonsterSkills(root, rows.Where(row => Rule.IsMatch(row)), words);
+        var skills = new MonsterSkills(root, rows.Where(row => Rule.IsMatch(row)), words, localization);
         var drops = new MonsterDrops(root, rows);
         var entries = new List<(int Id, EditEntry Entry)>();
         var edits = new Dictionary<int, List<MonsterToken>>();

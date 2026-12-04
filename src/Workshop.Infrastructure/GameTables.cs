@@ -11,7 +11,7 @@ namespace Workshop.Infrastructure;
 public static partial class GameTables
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private static readonly Regex Words = new("""\["(cfp|jesii|wgyc|spfy|jksp|cbdc),([0-9]+),9"\]="([^"]*)""");
+    private static readonly Regex Words = new("""\["(cfp|jesii|jisyf,jesii|wgyc|spfy|jksp|cbdc),([0-9]+),9"\]="([^"]*)""");
     private static readonly Regex PetValue = new(
         """^(?<prefix>\["(?<key>zc|yc|gppgwe|ygtsw|gwwkbgwo|vdvtf|pgifrp|jcfwsgi)"\]=)(?<value>[0-9]{1,6})$""" +
         """|(?<prefix>\[(?<key>[9524])\]="5:ydrfo\n)(?<value>[0-9]{1,6})(?=\{")""",
@@ -29,8 +29,8 @@ public static partial class GameTables
         words[("cfp", "996")] = "Peter";
         return name switch
         {
-            "pet" => Pets(text, SkillRows(ReadText(Dependency(root, "skill"))), words),
-            "skill" => Skills(root, SkillRows(text), words),
+            "pet" => Pets(root, text, words),
+            "skill" => SkillsWithText(root, text, words),
             "camp" => Camps(text, words),
             _ => throw new ArgumentException("不支持的配置表。", nameof(name))
         };
@@ -77,11 +77,15 @@ public static partial class GameTables
 
     private static int Number(string raw) => int.Parse(Decode(raw), CultureInfo.InvariantCulture);
 
-    private static EditTable Pets(string text, string[] skills, Dictionary<(string, string), string> words)
+    private static EditTable Pets(string root, string text, Dictionary<(string, string), string> words)
     {
         Check("冈布奥", Utf8.GetBytes(PetValue.Replace(text, m => m.Groups["prefix"].Value + "\0")),
             "4e75c4df9280ed43ac588468d9e4cc883d77c7d98a7623c307100ff3998fb887");
         // 从固定的技能头生成选项，以免转配后原技能从列表消失。排除同类中原版未分配的技能。
+        var drafts = new Dictionary<string, (TextData Data, string Line)>();
+        var skills = ReadSkills(ReadText(Dependency(root, "skill")), drafts);
+        var descriptions = SkillDescriptions(root);
+        var hints = new Dictionary<string, string>();
         var pools = new Dictionary<string, Dictionary<string, string>>();
         foreach (var (key, type) in new[] { ("pgifrp", "6"), ("jcfwsgi", "0") })
         {
@@ -94,6 +98,15 @@ public static partial class GameTables
             pools.Add(key, pool);
         }
         var options = pools.ToDictionary(p => p.Key, p => p.Value.Keys.ToArray());
+        foreach (var row in skills.Skip(1).Where(r => CanAdd(r) && Scalar(r, "ifafi") == "9"))
+        {
+            string id = Id(row);
+            var raw = drafts.TryGetValue(id, out var saved) ? DescriptionField.Match(saved.Line).Groups[1].Value
+                : descriptions.GetValueOrDefault(DescriptionField.Match(row).Groups[1].Value, "");
+            var hint = SkillTextCodec.Decode(raw).Replace("[blue]", "").Replace("[-]", "");
+            hints[Title(words, "jesii", id)] = hint.Length == 0 ? "此编号没有中文技能描述。" :
+                Regex.Replace(hint, "⟦[^⟧]+⟧", "〔随等级变化〕");
+        }
         var entries = new List<EditEntry>();
         var values = new Dictionary<int, (string Key, EditField Field)>();
         const string prefix = "([\"wigjj,sv\"]=";
@@ -107,7 +120,7 @@ public static partial class GameTables
                 var field = key switch
                 {
                     "pgifrp" or "jcfwsgi" => new EditField(key == "pgifrp" ? "天赋" : "专属技能",
-                        Title(words, "jesii", raw), options[key]),
+                        Title(words, "jesii", raw), options[key]) { OptionHints = hints },
                     "9" or "5" or "2" or "4" => new EditField($"升阶金币 · 第 {Decode(key)} 档",
                         Decode(raw), min: 1, max: 500000),
                     _ => new EditField(Attribute(key), Decode(raw),

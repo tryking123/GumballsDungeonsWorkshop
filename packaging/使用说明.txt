@@ -1,4 +1,4 @@
-不思议迷宫工坊 1.1.0-dev.2 · Windows 11 x64 本地开发版
+不思议迷宫工坊 1.2.0 · Windows 11 x64 便携版
 
 解压后双击 GumballsWorkshop.exe，无需安装 .NET、登录或联网。首次启动会解压内置运行时组件，可能稍慢。
 
@@ -23,5 +23,9 @@
 写入前自动保存原件至 %LOCALAPPDATA%\GumballsWorkshop\Backups 。在同一目标下选备份记录并预览恢复，恢复前也会备份。出现错误请重新读取，保留提示中的备份和现场文件。游戏更新或验证完整性可能重置配置。
 手动选择的目录记在 %LOCALAPPDATA%\GumballsWorkshop\game-directory.txt。关闭程序即可替换或删除便携版，删除该文本文件可清除目录记录。
 
+主窗口左下角“在线更新”检查本项目的 GitHub 正式版。确认下载后校验便携包，解压到 %LOCALAPPDATA%\GumballsWorkshop\Updates 下的版本目录。点击“切换到新版”启动新版并退出旧版。旧快捷方式仍指向旧版，请改用新版目录中的程序。程序未签名，Windows 可能提示核对来源。
+
+“提交反馈”可填写问题报告或功能建议。预览后打开网页，登录 GitHub 核对并公开提交。较长的正文需手动复制粘贴。打开网页时预填内容可能留在浏览器历史中。请删去账号、个人路径和密钥，不附游戏资源、日志或存档。
+
 源码项目 https://github.com/tryking123/GumballsDungeonsWorkshop
-此开发版尚未发布。软件使用 GNU GPL v3，见 LICENSE.txt。游戏原件不在分发包内。
+软件使用 GNU GPL v3，见 LICENSE.txt。游戏原件不在分发包内。

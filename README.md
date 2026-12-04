@@ -1,10 +1,12 @@
 # GumballsDungeonsWorkshop
 
-面向 Steam 版《不思议迷宫》的开源 Windows 工具。1.0.0 是只读素材浏览器，目标环境为 Windows 11 x64。
+面向 Steam 版《不思议迷宫》的开源 Windows 11 x64 工具。
 
-当前源码 1.1.0-dev.2 增加同账号当前档快照和恢复，可编辑冈布奥、技能、阵营、道具效果、价格、装备、证书、喂食，以及地图怪物与 Boss 的属性、技能和掉落。仅支持 Steam 构建 25202915，不能直接编辑角色余额和星级。启动序幕支持自动播放，也可以点击展开本段，再点击进入下一段。操作、风险与实测范围见[本地编辑说明](docs/local-editing.md)。下方 1.0.0 下载不包含这些功能。
+[下载 1.2.0 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.2.0) · [版本记录](版本记录/README.md) · [玩家说明](packaging/使用说明.txt)
 
-[下载 1.0.0 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.0.0)。解压后双击 `GumballsWorkshop.exe`，即可自动查找游戏、分类搜索、预览标准图片和试听音频。详见[玩家说明](packaging/使用说明.txt)和[界面示例](docs/images/desktop-1.0.0.png)。
+解压后双击 `GumballsWorkshop.exe`。可自动查找游戏、分类搜索、预览标准图片和试听音频。[鸣钟序幕](docs/images/prelude.png)可以自动播放，点击展开本段，再点击进入下一段。主窗口左下角可检查正式版更新，或预览反馈并通过 GitHub 网页提交。
+
+1.2.0 支持同账号当前档快照和恢复，以及冈布奥、技能、阵营、道具效果、价格、装备、证书、喂食和地图怪物与 Boss 编辑。**本地编辑仅支持 Steam 构建 25202915，不能直接修改角色余额和星级。** 操作、风险与实测范围见[本地编辑说明](docs/local-editing.md)。
 
 本项目是社区项目，与游戏开发商、发行商及 Valve 无官方关联。仓库保存本项目代码、文档及经授权的社区模板和素材，不收录游戏安装文件、提取的游戏资源、存档或用户数据。
 

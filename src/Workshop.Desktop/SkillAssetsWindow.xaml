@@ -1,0 +1,147 @@
+<Window x:Class="Workshop.Desktop.SkillAssetsWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:Workshop.Desktop"
+ Title="素材制作与 AI 配置 · 不思议迷宫工坊" Icon="Workshop.ico" Width="980" Height="740" MinWidth="800" MinHeight="530"
+ FontSize="14" FontFamily="Microsoft YaHei UI" Foreground="#19383F" Background="#F4F7F6"
+ WindowStartupLocation="CenterOwner" Loaded="Start" Closing="CheckClose" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="TextBox">
+   <Setter Property="Padding" Value="7,5"/>
+   <Setter Property="BorderBrush" Value="#A9BDBB"/>
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="FontSize" Value="16"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="Field" TargetType="TextBlock">
+   <Setter Property="Width" Value="80"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="Hint" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#54707A"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="20">
+  <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+    <Button x:Name="CancelRequest" Content="取消生成" Click="CancelGeneration" Visibility="Collapsed"/>
+    <Button x:Name="CloseWindow" Content="关闭" Click="CloseEditor"/>
+    <Button x:Name="UseAssets" Content="用于当前技能" Click="Use" Background="#116B60" Foreground="White" Margin="6,0,0,0"/>
+   </StackPanel>
+   <TextBlock x:Name="Status" TextWrapping="Wrap" VerticalAlignment="Center"/>
+  </DockPanel>
+  <Grid x:Name="Fields">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+   <Border Background="White" CornerRadius="10" Margin="0,0,12,0">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="16">
+      <TextBlock Text="素材预览" Style="{StaticResource Heading}"/>
+      <ComboBox x:Name="Slot" Margin="0,10,0,8" Padding="8,6" SelectionChanged="SlotChanged" AutomationProperties.Name="素材类型">
+       <ComboBoxItem Content="技能图标 · PNG"/>
+       <ComboBoxItem x:Name="CastSlot" Content="主动施放特效 · JSON"/>
+       <ComboBoxItem Content="击中特效 · JSON"/>
+      </ComboBox>
+      <Border Background="#122D35" Height="210" CornerRadius="9">
+       <Grid ClipToBounds="True">
+        <TextBlock x:Name="Empty" Text="尚未选择素材" Foreground="#BED5D7" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        <StackPanel x:Name="Icons" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+         <Image x:Name="BigIcon" Width="128" Height="128" RenderOptions.BitmapScalingMode="HighQuality"/>
+         <Image Source="{Binding Source, ElementName=BigIcon}" Margin="15,0,0,0" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </StackPanel>
+        <local:SkillFxPreview x:Name="Scene" Width="200" Height="200" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Grid>
+      </Border>
+      <TextBlock x:Name="Caption" Margin="0,8,0,12" Style="{StaticResource Hint}"/>
+      <StackPanel x:Name="EffectControls">
+       <Button x:Name="Replay" Content="重播特效" Click="Play"/>
+       <TextBlock Text="本地特效预设" Margin="0,14,0,6"/>
+       <DockPanel Margin="0,0,0,12">
+        <Button Content="套用" DockPanel.Dock="Right" Click="Preset" Padding="9,6" Margin="6,0,0,0"/>
+        <ComboBox x:Name="Presets" VerticalContentAlignment="Center" AutomationProperties.Name="本地特效预设"/>
+       </DockPanel>
+       <Expander x:Name="Tune" Header="离线微调特效" Margin="0,0,0,12">
+        <StackPanel>
+         <UniformGrid Columns="2">
+          <DockPanel Margin="0,7,6,0">
+           <TextBlock Text="样式" DockPanel.Dock="Top" Style="{StaticResource Hint}"/>
+           <ComboBox x:Name="Pattern" VerticalContentAlignment="Center" AutomationProperties.Name="特效样式"/>
+          </DockPanel>
+          <StackPanel Margin="0,7,0,0">
+           <TextBlock Text="颜色 #RRGGBB" Style="{StaticResource Hint}"/>
+           <TextBox x:Name="FxColor" AutomationProperties.Name="十六进制 RGB 颜色"/>
+          </StackPanel>
+          <StackPanel Margin="0,7,6,0">
+           <TextBlock Text="150–1200 毫秒" Style="{StaticResource Hint}"/>
+           <TextBox x:Name="FxTime" AutomationProperties.Name="特效时长（毫秒）"/>
+          </StackPanel>
+          <StackPanel Margin="0,7,0,0">
+           <TextBlock Text="数量 1–12" Style="{StaticResource Hint}"/>
+           <TextBox x:Name="FxCount" AutomationProperties.Name="特效数量"/>
+          </StackPanel>
+         </UniformGrid>
+         <TextBlock x:Name="TuneError" TextWrapping="Wrap" Foreground="#9D3E18"/>
+         <Button Content="更新当前特效并播放" Click="ApplyTuning" Padding="5,7" Margin="0,5,0,0"/>
+        </StackPanel>
+       </Expander>
+      </StackPanel>
+      <UniformGrid Columns="3">
+       <Button Content="导入…" Click="Import" Margin="0,0,4,0" Padding="4,8"/>
+       <Button x:Name="ExportButton" Content="导出…" Click="Export" Margin="0,0,4,0" Padding="4,8"/>
+       <Button x:Name="ClearButton" Content="清除" Click="Clear" Padding="4,8"/>
+      </UniformGrid>
+      <TextBlock x:Name="Overview" Margin="0,12,0,0" Style="{StaticResource Hint}"/>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+   <Border Grid.Column="1" Background="White" CornerRadius="10">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="18">
+      <TextBlock Text="AI 服务配置" Style="{StaticResource Heading}"/>
+      <DockPanel Margin="0,12,0,0">
+       <TextBlock Text="服务商" Style="{StaticResource Field}"/>
+       <ComboBox x:Name="Provider" Padding="7,5" SelectionChanged="ProviderChanged" AutomationProperties.Name="AI 服务商"/>
+      </DockPanel>
+      <DockPanel Margin="0,7,0,0">
+       <TextBlock Text="基础地址" Style="{StaticResource Field}"/>
+       <TextBox x:Name="Address" MaxLength="512" TextChanged="AddressChanged" AutomationProperties.Name="服务基础地址"/>
+      </DockPanel>
+      <DockPanel Margin="0,7,0,0">
+       <TextBlock Text="对话模型" Style="{StaticResource Field}"/>
+       <TextBox x:Name="ChatModel" MaxLength="128" AutomationProperties.Name="对话模型名"/>
+      </DockPanel>
+      <DockPanel x:Name="ImageModelRow" Margin="0,7,0,0">
+       <TextBlock Text="图片模型" Style="{StaticResource Field}"/>
+       <TextBox x:Name="ImageModel" MaxLength="128" AutomationProperties.Name="图片模型名"/>
+      </DockPanel>
+      <DockPanel Margin="0,7,0,0">
+       <TextBlock Text="API 密钥" Style="{StaticResource Field}"/>
+       <PasswordBox x:Name="KeyInput" Padding="7,5" MaxLength="1024" AutomationProperties.Name="API 密钥"/>
+      </DockPanel>
+      <WrapPanel Margin="0,9,0,0">
+       <CheckBox x:Name="Remember" Content="记住密钥" VerticalAlignment="Center" Margin="0,0,14,0"/>
+       <Button Content="保存配置" Click="SaveConfig" Padding="10,6"/>
+       <Button Content="删除密钥" Click="ForgetKey" Padding="10,6" Margin="6,0,0,0"/>
+      </WrapPanel>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,14"
+                 Text="勾选后密钥存入 Windows 凭据。修改地址会清空输入，保存新地址或取消记住并保存会删除旧密钥。"/>
+      <TextBlock Text="生成当前素材" Style="{StaticResource Heading}"/>
+      <ComboBox x:Name="Method" Margin="0,9,0,0" Padding="7,5" AutomationProperties.Name="图标生成方式">
+       <ComboBoxItem Content="对话模型 · 像素图标"/>
+       <ComboBoxItem Content="图片模型 · 圆形图标"/>
+      </ComboBox>
+      <TextBlock x:Name="PromptHint" Style="{StaticResource Hint}" Margin="0,7,0,7"/>
+      <TextBox x:Name="Prompt" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+               Height="82" MaxLength="2000" AutomationProperties.Name="素材描述"/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,10"
+                 Text="生成可能计费。仅发送上方素材描述、模型及格式要求，使用密钥认证。不会上传游戏文件、创作模板或本地图片。"/>
+      <Button x:Name="GenerateButton" Background="#116B60" Foreground="White" Click="Generate"/>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+ </DockPanel>
+</Window>

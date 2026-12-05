@@ -18,7 +18,9 @@ internal sealed class MonsterSkills
 
     public MonsterSkills(string root, IEnumerable<string> monsters, Dictionary<(string, string), string> words, string localization)
     {
-        string text = new UTF8Encoding(false, true).GetString(GameTables.Dependency(root, "skill"));
+        var data = GameTables.Dependency(root, "skill");
+        if (CreationTable.HasMounts(data)) data = new CreationTable(root, "skill", data).Source;
+        string text = new UTF8Encoding(false, true).GetString(data);
         if (text.Contains('\0')) throw new InvalidDataException("技能表格式不匹配。");
         var skills = GameTables.SkillRows(text).Skip(1).ToDictionary(row => row[..row.IndexOf('\n')]);
         var descriptions = new MonsterSkillHints(root, monsters, words, localization);

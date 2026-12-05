@@ -1,0 +1,53 @@
+<Window x:Class="Workshop.Desktop.BuiltInTemplatesWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="内置模板 · 不思议迷宫工坊" Icon="Workshop.ico" Width="800" Height="590" MinWidth="620" MinHeight="470"
+ WindowStartupLocation="CenterOwner" FontFamily="Microsoft YaHei UI" FontSize="14"
+ Foreground="#19383F" Background="#F4F7F6" UseLayoutRounding="True" Loaded="OnLoaded">
+ <DockPanel Margin="22">
+  <TextBlock DockPanel.Dock="Top" Text="内置模板" FontSize="24" FontWeight="Bold" Margin="0,0,0,14"/>
+  <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button Content="关闭" IsCancel="True"/>
+    <Button x:Name="ImportButton" Content="导入到我的库" Click="Import" IsEnabled="False"
+            Margin="8,0,0,0" Background="#11766A" Foreground="White"/>
+   </StackPanel>
+   <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="#425F68" TextWrapping="Wrap" Margin="0,0,12,0"
+              Text="导入后可在个人库中选用。" AutomationProperties.LiveSetting="Polite"/>
+  </DockPanel>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="222"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Background="White" CornerRadius="10" Padding="12">
+    <DockPanel>
+     <Button x:Name="PreviewButton" DockPanel.Dock="Bottom" Content="预览" Click="Preview" IsDefault="True"
+             Margin="0,10,0,0" IsEnabled="False"/>
+     <ListBox x:Name="Templates" DisplayMemberPath="Label" SelectionChanged="SelectTemplate" AutomationProperties.Name="选择内置模板"/>
+    </DockPanel>
+   </Border>
+   <Border Grid.Column="2" Background="White" CornerRadius="10" Padding="16">
+    <Grid>
+     <TextBlock x:Name="PreviewPrompt" Text="选择一个模板并点击“预览”。" Foreground="#54707A" TextWrapping="Wrap"/>
+     <ScrollViewer x:Name="PreviewScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+      <StackPanel>
+       <TextBlock x:Name="PreviewTitle" FontWeight="Bold" FontSize="21" TextWrapping="Wrap"/>
+       <TextBlock x:Name="PreviewKind" Foreground="#54707A" Margin="0,4,0,12"/>
+       <WrapPanel Margin="0,0,0,12">
+        <StackPanel x:Name="PrimaryArt" Margin="0,0,14,0">
+         <Image x:Name="PrimaryIcon" Width="64" Height="64" HorizontalAlignment="Left"
+                RenderOptions.BitmapScalingMode="HighQuality"/>
+         <TextBlock x:Name="PrimaryLabel" Foreground="#425F68" Margin="0,5,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="SecondaryArt">
+         <Image x:Name="SecondaryIcon" Width="64" Height="64" HorizontalAlignment="Left"
+                RenderOptions.BitmapScalingMode="HighQuality"/>
+         <TextBlock x:Name="SecondaryLabel" Foreground="#425F68" Margin="0,5,0,0"/>
+        </StackPanel>
+       </WrapPanel>
+       <TextBlock x:Name="PreviewBody" TextWrapping="Wrap" LineHeight="22"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Grid>
+   </Border>
+  </Grid>
+ </DockPanel>
+</Window>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Workshop.Core;
 using static Workshop.Infrastructure.TableDigits;
@@ -17,12 +18,14 @@ public static partial class GameTables
     private const string Vine = "99546";
     private static readonly Regex Floors = new(@"\Arfmp,uiddb:([0-9]{1,2})\n9\{\z");
 
-    private sealed record Effect(string Code, string Target, string Name, string Unit, int Max)
+    private sealed record Effect(string Code, string Target, string Name, string Unit, int Max, bool Missing = false)
     {
         public string Choice => $"{Name}  ·  {Unit} 1–{Max}  ·  原码 {Code}";
-        public string Family => Code is "540" or "547" or "412" ? "道具" : Code;
+        public bool IsItem => Code is "540" or "547" or "412";
+        public string Family => IsItem ? "道具" : Code;
         public string Hint => Name + "\n" + (Code switch
         {
+            _ when Missing => "此编号的自定义物品当前未安装。可替换为现有选项。",
             "499" => "每层有概率遇到村民或宝箱。原版 1 至 5 级参数依次为 80、120、160、200、240，实际概率未实测。",
             "412" => "输入千分量。1000 表示每层 1 件，300 约每 3 层 1 件。",
             "62" => "输入千分比。例如 600 表示 60%。",
@@ -116,10 +119,12 @@ public static partial class GameTables
         return result;
     }
 
-    private static List<Effect> Effects(string[] rows, Dictionary<(string, string), string> words)
+    private static List<Effect> Effects(string[] rows, Dictionary<(string, string), string> words,
+        IReadOnlyDictionary<int, Creation> mounted)
     {
         // 无尽藤蔓枝条、蜂巢和火把均有对应的迷宫道具配置。
         var items = new HashSet<string> { Encode("15594"), Encode("7288"), Encode("7000") };
+        items.UnionWith(mounted.Keys.Select(id => Encode(id.ToString(CultureInfo.InvariantCulture))));
         var suits = new HashSet<string>();
         foreach (var row in rows.Skip(1))
             foreach (Match match in Slot.Matches(row))
@@ -146,10 +151,14 @@ public static partial class GameTables
             effects.Add(new("697", suit, "强化 " + Title(words, "jksp", suit), "天赋等级", 6));
         foreach (string item in items.OrderBy(Number))
         {
-            string title = Title(words, "spfy", item);
-            effects.Add(new("547", item, "进入迷宫携带 " + title, "件数", 99));
-            effects.Add(new("540", item, "出战携带 " + title, "件数", 99));
-            effects.Add(new("412", item, "逐层获得 " + title, "千分量", 9999));
+            int id = Number(item);
+            var work = mounted.GetValueOrDefault(id);
+            bool missing = work == null && Creation.IsCustomItemId(id);
+            string title = missing ? $"未安装的自定义物品  ·  {id}" :
+                work != null ? $"{work.Name}  ·  {id}" : Title(words, "spfy", item);
+            effects.Add(new("547", item, "进入迷宫携带 " + title, "件数", 99, missing));
+            effects.Add(new("540", item, "出战携带 " + title, "件数", 99, missing));
+            effects.Add(new("412", item, "逐层获得 " + title, "千分量", 9999, missing));
         }
         return effects;
     }
@@ -157,23 +166,34 @@ public static partial class GameTables
     private static EditTable Skills(string root, string[] rows, Dictionary<(string, string), string> words)
     {
         Check("效果定义", Dependency(root, "prop"), "f2f56340161ac128d8eadf03710407422d84d137ab2ca9571cbcf0f8a6d1a618");
-        var effects = Effects(rows, words);
+        var itemData = Dependency(root, "item");
+        var mounted = CreationTable.HasMounts(itemData)
+            ? CreationSession.ReadItemChoices(root, itemData).Mounted : new Dictionary<int, Creation>();
+        var effects = Effects(rows, words, mounted);
         var byTarget = effects.ToDictionary(e => (e.Code, e.Target));
         var byName = effects.ToDictionary(e => e.Choice);
+        var itemOptions = effects.Where(e => e.IsItem).ToDictionary(e => e.Choice,
+            e => new ItemOption(Number(e.Target), e.Code, mounted.GetValueOrDefault(Number(e.Target))));
         var targets = effects.ToDictionary(e => e.Choice, e => (e.Code switch
         {
-            "540" or "547" or "412" => new EffectTarget(e.Code, Item: words[("spfy", e.Target)], Divisor: e.Code == "412" ? null : 1),
+            // 描述参数由编号决定，避免道具改名、挂载或卸载后无法复读已写入的技能文字。
+            "540" or "547" or "412" => new EffectTarget(e.Code,
+                Item: words.GetValueOrDefault(("spfy", e.Target)) ?? $"物品 #{Number(e.Target)}",
+                Divisor: e.Code == "412" ? null : 1),
             "697" => new EffectTarget(e.Code, Suit: words[("jksp", e.Target)], Divisor: 1),
             "51" => new EffectTarget(e.Code, Tier: Decode(e.Target), Divisor: 1),
             "532" or "533" => new EffectTarget(e.Code, Divisor: 1, Topic: Attribute(e.Target)),
             _ => new EffectTarget(e.Code, Divisor: e.Code is "499" or "62" ? 10 : e.Code == "456" ? 1 : null)
         }) with { Name = e.Name, Unit = e.Unit });
-        var choices = effects.GroupBy(e => e.Family)
+        var selectable = effects.Where(e => !e.Missing).ToArray();
+        var choices = selectable.GroupBy(e => e.Family)
             .ToDictionary(g => g.Key, g => g.Select(e => e.Choice).ToArray());
-        string[] replacements = [.. byName.Keys];
+        string[] replacements = selectable.Select(e => e.Choice).ToArray();
         string[] additions = [None, .. replacements];
         var nativeEffects = NativeEffects(rows, words, replacements);
         var hints = effects.ToDictionary(e => e.Choice, e => e.Hint);
+        foreach (var (name, option) in itemOptions)
+            if (option.Work is { } work) hints[name] += $"\n\n{work.Display(1)}\n{work.EffectsAt(1)}";
         foreach (var native in nativeEffects.Values)
             hints[native.Name] = native.Hint;
         var entries = new List<EditEntry>();
@@ -210,7 +230,7 @@ public static partial class GameTables
                     if (blank) continue;
                     blank = true;
                     if (!CanAdd(row)) continue;
-                    choice = new("新增" + label, None, additions) { OptionHints = hints };
+                    choice = new("新增" + label, None, additions) { OptionHints = hints, ItemOptions = itemOptions };
                 }
                 else
                 {
@@ -220,11 +240,16 @@ public static partial class GameTables
                         var parts = value[5..].Split('\n');
                         if (!byTarget.TryGetValue((parts[0], parts[1]), out var effect))
                             throw new InvalidDataException("技能效果参数不在支持范围内。");
-                        choice = new(label, effect.Choice, native?.Choices
-                            ?? (CanAdd(row) ? replacements : choices[effect.Family])) { OptionHints = hints };
+                        string[] options = native?.Choices ?? (CanAdd(row) ? replacements : choices[effect.Family]);
+                        if (effect.Missing) options = [effect.Choice, .. options];
+                        choice = new(label, effect.Choice, options)
+                        {
+                            OptionHints = hints,
+                            ItemOptions = native != null || CanAdd(row) || effect.IsItem ? itemOptions : null
+                        };
                     }
                     else if (native != null)
-                        choice = new(label, native.Name, native.Choices) { OptionHints = hints };
+                        choice = new(label, native.Name, native.Choices) { OptionHints = hints, ItemOptions = itemOptions };
                     else
                     {
                         locked.Add($"{index} · " + DescribeSpecial(words, value));

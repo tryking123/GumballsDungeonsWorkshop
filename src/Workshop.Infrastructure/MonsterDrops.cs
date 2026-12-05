@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,6 +13,9 @@ internal sealed class MonsterDrops
     private static readonly Regex Tuple = new(@"\(([0-9]+)\n([0-9]{1,6}|1f2|""jfgbwz,cdsrp"")\n([0-9]{1,4}|9f2)\n\)");
     private readonly Dictionary<string, string> names = new();
     private readonly Dictionary<string, string> ids;
+    private readonly Dictionary<string, ItemOption> options = [];
+    private readonly Dictionary<string, string> hints = [];
+    private readonly Dictionary<(string Id, bool Direct), string[]> missingChoices = [];
     private readonly string[] packageChoices;
     private readonly string[] dropChoices;
 
@@ -19,9 +23,9 @@ internal sealed class MonsterDrops
     {
         if (rows.Length != 4127) throw new InvalidDataException("怪物表条目数量不符。");
         // 独立校验物品编号和类别。修改售价或替换最后一条掉落引用均不影响选项。
-        string path = Path.Combine(root, "src", "game", "csv", "item.luac");
-        if (new FileInfo(path).Length > 3_100_000) throw new InvalidDataException("物品表过大。");
-        var items = Regex.Matches(File.ReadAllText(path), """\(\["wigjj,sv"\]=([0-9f]+)\n\["pocf"\]=([0-9]+)\n""");
+        var (data, mounted) = CreationSession.ReadItemChoices(root, GameTables.Dependency(root, "item"));
+        if (data.Length > 3_100_000) throw new InvalidDataException("物品表过大。");
+        var items = Regex.Matches(Encoding.UTF8.GetString(data), """\(\["wigjj,sv"\]=([0-9f]+)\n\["pocf"\]=([0-9]+)\n""");
         string index = string.Concat(items.Select(m => $"{m.Groups[1].Value}|{m.Groups[2].Value}\n"));
         if (Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(index))) !=
             "e586c9d34c48fc0af679930b85503c869940f8b2362ca456b1f9dba65c0d323c")
@@ -36,13 +40,27 @@ internal sealed class MonsterDrops
             string id = Expand(item.Groups[1].Value);
             string name = words[id];
             if (name is "个" or "副" or "颗" || name.Contains("不显示")) continue;
-            string title = $"{name} · {Decode(id)}";
-            names.Add(id, title);
-            if (type == "8") direct.Add(title);
+            int number = int.Parse(Decode(id));
+            Add(id, number, name, mounted.GetValueOrDefault(number), type == "8");
+        }
+        foreach (var (number, content) in mounted.OrderBy(p => p.Key))
+        {
+            string id = Encode(number.ToString(CultureInfo.InvariantCulture));
+            if (Creation.IsCustomItemId(number)) Add(id, number, "", content, true);
         }
         ids = names.ToDictionary(p => p.Value, p => p.Key);
         packageChoices = names.Values.ToArray();
         dropChoices = direct.ToArray();
+
+        void Add(string id, int number, string original, Creation? content, bool directDrop)
+        {
+            string name = content == null ? original : content.Name;
+            string title = $"{name} · {number}";
+            names.Add(id, title);
+            options.Add(title, new(number, Work: content));
+            if (content != null) hints.Add(title, content.Display(1) + "\n" + content.EffectsAt(1));
+            if (directDrop) direct.Add(title);
+        }
     }
 
     private static string Expand(string value) => value.Replace("f2", "333").Replace("f4", "3333");
@@ -73,9 +91,29 @@ internal sealed class MonsterDrops
                 string code = m.Groups[1].Value;
                 if (code == "5" && !direct && target.Value == "\"jfgbwz,cdsrp\"")
                     Number(amount, title + " · 探索点", 1000);
-                else if (code == "9" && names.TryGetValue(Expand(target.Value), out var name))
+                else if (code == "9")
                 {
-                    var choice = new EditField(title + " · 道具", name, direct ? dropChoices : packageChoices);
+                    string id = Expand(target.Value);
+                    string[] choices = direct ? dropChoices : packageChoices;
+                    if (!names.TryGetValue(id, out var name))
+                    {
+                        if (!int.TryParse(Decode(id), CultureInfo.InvariantCulture, out int number) ||
+                            !Creation.IsCustomItemId(number)) continue;
+                        name = $"未安装的自定义物品 · {number}";
+                        if (!missingChoices.TryGetValue((id, direct), out var fallback))
+                        {
+                            missingChoices.Add((id, direct), fallback = [name, .. choices]);
+                            options.TryAdd(name, new(number));
+                            ids.TryAdd(name, id);
+                            hints.TryAdd(name, "此编号的自定义物品当前未安装。可替换为现有选项。");
+                        }
+                        choices = fallback;
+                    }
+                    var choice = new EditField(title + " · 道具", name, choices)
+                    {
+                        ItemOptions = options,
+                        OptionHints = hints
+                    };
                     if (direct && !choice.IsValid) throw new InvalidDataException("道具掉落类型不符。");
                     tokens.Add(new(target.Index, target.Length, choice, value => ids[value]));
                     Number(amount, title + " · 数量", limit);

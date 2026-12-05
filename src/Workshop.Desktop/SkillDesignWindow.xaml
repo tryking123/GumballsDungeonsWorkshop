@@ -1,0 +1,102 @@
+<Window x:Class="Workshop.Desktop.SkillDesignWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="AI 对话设计 · 不思议迷宫工坊" Icon="Workshop.ico" Width="1060" Height="785" MinWidth="820" MinHeight="560"
+ FontSize="14" FontFamily="Microsoft YaHei UI" Foreground="#19383F" Background="#F4F7F6"
+ WindowStartupLocation="CenterOwner" Loaded="Start" Closing="CheckClose" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="TextBox">
+   <Setter Property="Padding" Value="10"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+   <Setter Property="BorderBrush" Value="#A9BDBB"/>
+  </Style>
+  <Style TargetType="TabItem">
+   <Setter Property="Padding" Value="18,8"/>
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="FontSize" Value="16"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="Hint" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#54707A"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="18">
+  <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+   <Button DockPanel.Dock="Right" Content="取消请求" x:Name="CancelRequest" Visibility="Collapsed" Click="Cancel"/>
+   <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" x:Name="Status"/>
+  </DockPanel>
+  <Grid>
+   <TabControl x:Name="Pages" BorderBrush="#C7D6D4">
+    <TabItem Header="设计对话">
+     <Grid Margin="14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+      <DockPanel Margin="0,0,16,0">
+       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <Button DockPanel.Dock="Right" Content="清空对话" Click="ClearChat" Padding="8,5"/>
+        <TextBlock Text="对话记录" Style="{StaticResource Heading}"/>
+       </DockPanel>
+       <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+        <DockPanel>
+         <CheckBox x:Name="Attach" DockPanel.Dock="Right" Content="首轮附当前草稿" VerticalAlignment="Center"/>
+         <TextBlock Text="设计需求或问题" Style="{StaticResource Heading}"/>
+        </DockPanel>
+        <TextBox x:Name="Prompt" Height="84" Margin="0,7,0,7" AcceptsReturn="True" MaxLength="4000"
+                 AutomationProperties.Name="设计需求或问题"/>
+        <TextBlock Text="发送内容含设计规则、最近最多 3 轮对话、这次输入和正在修改的方案。图标、游戏文件和存档均不上传。请勿输入个人资料或密钥。"
+                   Style="{StaticResource Hint}"/>
+        <Button Content="核对发送内容…" Click="Prepare" Margin="0,9,0,0" Background="#116B60" Foreground="White"/>
+       </StackPanel>
+       <TextBox x:Name="Transcript" IsReadOnly="True" Background="#F4F7F6" BorderThickness="0"
+                AutomationProperties.Name="对话记录"/>
+      </DockPanel>
+      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+       <StackPanel>
+        <DockPanel Margin="0,0,0,7">
+         <Button DockPanel.Dock="Right" Content="配置服务…" Click="Settings" Padding="8,5"/>
+         <TextBlock Text="AI 服务" Style="{StaticResource Heading}"/>
+        </DockPanel>
+        <ComboBox x:Name="Service" SelectionChanged="SelectProfile" Padding="7,5" AutomationProperties.Name="AI 服务商"/>
+        <TextBlock x:Name="ProviderLabel" Style="{StaticResource Hint}" Margin="0,7,0,7"/>
+        <DockPanel>
+         <TextBlock Text="API 密钥" VerticalAlignment="Center" Margin="0,0,9,0"/>
+         <PasswordBox x:Name="KeyInput" Padding="7,5" MaxLength="1024" AutomationProperties.Name="API 密钥"/>
+        </DockPanel>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,18" Text="此处输入只用于本窗口。记住密钥请打开服务配置。"/>
+        <DockPanel Margin="0,0,0,8">
+         <ComboBox x:Name="Level" DockPanel.Dock="Right" SelectionChanged="Preview" Padding="7,4" Width="83" AutomationProperties.Name="草稿预览等级"/>
+         <TextBlock Text="候选草稿" Style="{StaticResource Heading}"/>
+        </DockPanel>
+        <TextBox x:Name="Result" Background="#EEF7F4" BorderThickness="0" MinHeight="110" MaxHeight="300"
+                 IsReadOnly="True" AutomationProperties.Name="候选草稿"/>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,9" Text="确认后替换工坊表单内容。不会写入游戏，也不会自动保存。"/>
+        <Button x:Name="UseButton" Content="将候选草稿填入表单" Click="Use" Background="#116B60" Foreground="White"/>
+       </StackPanel>
+      </ScrollViewer>
+     </Grid>
+    </TabItem>
+    <TabItem Header="设计规则 · 离线">
+     <DockPanel Margin="14">
+      <TextBlock DockPanel.Dock="Top" Text="以下规则随每次对话发送给模型，可离线阅读或复制。" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
+      <TextBox x:Name="Rules" IsReadOnly="True" AutomationProperties.Name="工坊设计规则"/>
+     </DockPanel>
+    </TabItem>
+   </TabControl>
+   <DockPanel x:Name="Review" Visibility="Collapsed">
+    <TextBlock DockPanel.Dock="Top" Text="核对发送内容" FontSize="21" FontWeight="Bold"/>
+    <TextBlock x:Name="Destination" TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,8,0,6"/>
+    <TextBlock Text="工坊会发送“设计规则”页的内容和下方文字，并使用你配置的密钥认证。服务商可能计费，取消后也可能已扣费。"
+               TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,0,0,12" Foreground="#98400F"/>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+     <Button Content="返回对话" Click="Back"/>
+     <Button Content="确认并发送" Click="Send" DockPanel.Dock="Right" Background="#116B60" Foreground="White"/>
+    </DockPanel>
+    <TextBox x:Name="Payload" IsReadOnly="True" AutomationProperties.Name="本次发送内容"/>
+   </DockPanel>
+  </Grid>
+ </DockPanel>
+</Window>

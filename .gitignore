@@ -1,4 +1,8 @@
 # 本机配置与敏感信息
+# 模板含内嵌图标，新增作品与素材均默认私有。明确授权后逐文件添加。
+/templates/**
+!/templates/**/
+!/templates/**/README.md
 /.claude/settings.local.json
 /.claude/worktrees/
 CLAUDE.local.md

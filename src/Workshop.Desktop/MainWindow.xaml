@@ -61,6 +61,9 @@
     </StackPanel>
     <Button Content="本地存档" Tag="save" Click="EditLocal" Margin="0,20,8,6" IsEnabled="{Binding Idle}"/>
     <Button Content="冈布奥、道具与地图" Tag="pet" Click="EditLocal" Margin="0,0,8,0" IsEnabled="{Binding Idle}"/>
+    <Button Content="自定义技能与道具" Click="CreateContent" Margin="0,6,8,0" IsEnabled="{Binding Idle}"/>
+    <Button Content="内置模板" Click="BrowseTemplates" Margin="0,6,8,0"/>
+    <Button Content="素材制作与 AI 配置" Click="CreateAssets" Margin="0,6,8,0"/>
     <TextBlock Text="本地素材分类" Foreground="#A4C7C6" Margin="11,20,0,0"/>
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="16,12,16,16">

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "kind": "Skill",
+  "name": "清泉守护",
+  "description": "第 {等级} 级\n生命上限增加 {1} 点。进入迷宫时携带 {2} 瓶清泉露。",
+  "showEffects": false,
+  "highlight": true,
+  "needsSpecialUi": false,
+  "effects": [
+    { "code": "hp", "amount": 10, "growth": 5 },
+    { "code": "carry", "amount": 1, "growth": 1, "itemId": 7258 }
+  ],
+  "notice": "初始携带 {2} 瓶清泉露"
+}

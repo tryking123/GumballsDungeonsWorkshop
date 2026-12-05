@@ -119,6 +119,7 @@ public sealed class EditField(string label, string original, IReadOnlyList<strin
 
 public sealed record EditEntry(string Title, string Description, IReadOnlyList<EditField> Fields)
 {
+    public string? MountedDetails { get; init; }
     public string? LevelGroup { get; init; }
     public SkillText? SkillText { get; init; }
     // 无独立描述时，仅为选中的记录创建效果预览。生成内容不参与游戏描述写入。

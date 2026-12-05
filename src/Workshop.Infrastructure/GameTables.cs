@@ -19,7 +19,9 @@ public static partial class GameTables
     private static readonly Regex Members = new("""(\["cfpj"\]=\()((?:[0-9]{1,6}\n)+)\)""");
     private const string SkillPrefix = "([\"jesii,sv\"]=";
 
-    public static EditTable Open(string root, string name, byte[] bytes)
+    public static EditTable Open(string root, string name, byte[] bytes) => Open(root, name, bytes, null);
+
+    internal static EditTable Open(string root, string name, byte[] bytes, PetSkillPicker? picker)
     {
         var text = ReadText(bytes);
         var words = Words.Matches(Localization(root)).ToDictionary(
@@ -29,7 +31,7 @@ public static partial class GameTables
         words[("cfp", "996")] = "Peter";
         return name switch
         {
-            "pet" => Pets(root, text, words),
+            "pet" => Pets(root, text, words, picker),
             "skill" => SkillsWithText(root, text, words),
             "camp" => Camps(text, words),
             _ => throw new ArgumentException("不支持的配置表。", nameof(name))
@@ -77,13 +79,45 @@ public static partial class GameTables
 
     private static int Number(string raw) => int.Parse(Decode(raw), CultureInfo.InvariantCulture);
 
-    private static EditTable Pets(string root, string text, Dictionary<(string, string), string> words)
+    private const string PetPrefix = "([\"wigjj,sv\"]=";
+
+    internal static Dictionary<int, string> SkillOwners(string root, byte[] pets, Dictionary<int, Creation> bindings,
+        out Dictionary<int, string> roleNames)
+    {
+        var entries = Open(root, "pet", pets).Entries;
+        // 从已校验的配置读编号，不依赖下拉选项的显示格式。
+        var roles = ReadText(pets).Split(PetPrefix).Skip(1).Zip(entries).ToArray();
+        roleNames = roles.ToDictionary(p => Number(Id(p.First)), p => p.Second.Title);
+        return roles.Where(p => !bindings.ContainsKey(Number(Id(p.First))))
+            .GroupBy(p => Number(Scalar(p.First, "jcfwsgi")))
+            .ToDictionary(g => g.Key, g => string.Join("、", g.Select(p => p.Second.Title.Split("  ·  ")[0])));
+    }
+
+    internal static void ValidateBindingIds(string root, IEnumerable<int> ids)
+    {
+        string text = ReadText(Dependency(root, "pet"));
+        CheckPetStructure(text);
+        var valid = text.Split(PetPrefix).Skip(1).Select(row => Number(Id(row))).ToHashSet();
+        if (ids.Any(id => !valid.Contains(id))) throw new InvalidDataException("角色绑定含有未知的冈布奥。");
+    }
+
+    private static void CheckPetStructure(string text)
     {
         Check("冈布奥", Utf8.GetBytes(PetValue.Replace(text, m => m.Groups["prefix"].Value + "\0")),
             "4e75c4df9280ed43ac588468d9e4cc883d77c7d98a7623c307100ff3998fb887");
+    }
+
+    private static EditTable Pets(string root, string text, Dictionary<(string, string), string> words, PetSkillPicker? picker)
+    {
+        CheckPetStructure(text);
         // 从固定的技能头生成选项，以免转配后原技能从列表消失。排除同类中原版未分配的技能。
         var drafts = new Dictionary<string, (TextData Data, string Line)>();
-        var skills = ReadSkills(ReadText(Dependency(root, "skill")), drafts);
+        var skillBytes = picker?.Original ?? Dependency(root, "skill");
+        var mounts = picker?.Table ?? (CreationTable.HasMounts(skillBytes) ? new CreationTable(root, "skill", skillBytes) : null);
+        var skills = ReadSkills(ReadText(mounts?.Source ?? skillBytes), drafts);
+        if (mounts != null)
+            foreach (var (id, content) in mounts.Mounted)
+                words[("jesii", Encode(id.ToString(CultureInfo.InvariantCulture)))] = PetSkillPicker.Name(content) + "（自定义）";
         var descriptions = SkillDescriptions(root);
         var hints = new Dictionary<string, string>();
         var pools = new Dictionary<string, Dictionary<string, string>>();
@@ -101,6 +135,11 @@ public static partial class GameTables
         foreach (var row in skills.Skip(1).Where(r => CanAdd(r) && Scalar(r, "ifafi") == "9"))
         {
             string id = Id(row);
+            if (mounts?.Mounted.TryGetValue(Number(id), out var content) == true)
+            {
+                hints[Title(words, "jesii", id)] = PetSkillPicker.Hint(content);
+                continue;
+            }
             var raw = drafts.TryGetValue(id, out var saved) ? DescriptionField.Match(saved.Line).Groups[1].Value
                 : descriptions.GetValueOrDefault(DescriptionField.Match(row).Groups[1].Value, "");
             var hint = SkillTextCodec.Decode(raw).Replace("[blue]", "").Replace("[-]", "");
@@ -108,10 +147,10 @@ public static partial class GameTables
                 Regex.Replace(hint, "⟦[^⟧]+⟧", "〔随等级变化〕");
         }
         var entries = new List<EditEntry>();
+        picker?.Initialize(pools["jcfwsgi"].ToDictionary(p => p.Key, p => Number(p.Value)), hints);
         var values = new Dictionary<int, (string Key, EditField Field)>();
-        const string prefix = "([\"wigjj,sv\"]=";
-        int offset = text.IndexOf(prefix, StringComparison.Ordinal) + prefix.Length;
-        foreach (var row in text.Split(prefix).Skip(1))
+        int offset = text.IndexOf(PetPrefix, StringComparison.Ordinal) + PetPrefix.Length;
+        foreach (var row in text.Split(PetPrefix).Skip(1))
         {
             var fields = new List<EditField>();
             foreach (Match match in PetValue.Matches(row))
@@ -119,6 +158,7 @@ public static partial class GameTables
                 string key = match.Groups["key"].Value, raw = match.Groups["value"].Value;
                 var field = key switch
                 {
+                    "jcfwsgi" when picker != null => picker.Field(Number(Id(row)), Title(words, "jesii", raw)),
                     "pgifrp" or "jcfwsgi" => new EditField(key == "pgifrp" ? "天赋" : "专属技能",
                         Title(words, "jesii", raw), options[key]) { OptionHints = hints },
                     "9" or "5" or "2" or "4" => new EditField($"升阶金币 · 第 {Decode(key)} 档",
@@ -135,12 +175,13 @@ public static partial class GameTables
                 (Id(row) == "9" ? "\n新档请先保持攻击为 1。教学要求多次攻击野猪，一击击败会卡住引导。" : ""),
                 fields.OrderBy(f => f.Options != null ? 0 : f.Label.StartsWith("升阶") ? 2 : 1)
                     .ThenBy(f => f.Label.StartsWith("升阶") ? f.Label : "").ToArray()));
-            offset += row.Length + prefix.Length;
+            offset += row.Length + PetPrefix.Length;
         }
         return new(entries, () => Utf8.GetBytes(PetValue.Replace(text, match =>
         {
             var (key, field) = values[match.Index];
             if (!field.Changed) return match.Value;
+            if (key == "jcfwsgi" && picker?.Custom.Contains(field.Value) == true) return match.Value;
             return match.Groups["prefix"].Value + (pools.TryGetValue(key, out var pool)
                 ? pool[field.Value] : Encode(field.Value));
         })));

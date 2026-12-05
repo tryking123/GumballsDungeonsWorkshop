@@ -24,6 +24,7 @@
 - 代本仓库维护者提交或创建 PR 时，标题使用 `yyyy-MM-dd {代码类型} {功能点说明}`，代码类型和说明使用中文；PR 正文使用中文。此项目层级约定不强制其他贡献者遵守，详见 `docs/git-workflow.md`。
 - 任务技能索引见 `docs/skills.md`。规划用 `plan-task`；调查数据用 `inspect-game-data`；存档与配置编辑用 `edit-local-data`；冈爆自定义用 `custom-gumball`；道具自定义用 `custom-item`；安装包用 `windows-release`。对应文件位于 `.agents/skills/`。
 - 社区模板放在 `templates/`，贡献与审核按 `docs/template-contributions.md` 执行；AI 辅助提交使用 `contribute-template` 技能。
+- `templates/` 下的生成素材、导入素材和含素材的个人作品默认不暂存、提交或上传。上传须有用户明确指令和具体范围，通过授权审查后逐文件添加。该规则也适用于已跟踪的素材，详见 `docs/git-workflow.md`。
 
 ## 代码与文档
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "工坊技能设计"
+  short_description: "按工坊规范设计专属技能、叠层被动、联动连斩与耗能状态技能"
+  default_prompt: "用 $design-skill 把我的技能想法整理为可校验的工坊草稿，并说明不支持的机制。"

@@ -176,6 +176,7 @@ public partial class EditorWindow : Window
             Entries.SelectedItem is EditEntry { LevelGroup: not null } entry && (entry.Fields.Count > 0 || entry.SkillText != null)
                 ? Visibility.Visible : Visibility.Collapsed;
         if (FieldGroups == null) return;
+        UpdateRoleScope();
         var previous = FieldGroups.SelectedItem as string;
         var groups = (Entries.SelectedItem as EditEntry)?.Fields.Select(f => f.Group)
             .Where(g => g.Length != 0).Distinct().ToList() ?? [];
@@ -210,6 +211,7 @@ public partial class EditorWindow : Window
     {
         var field = (EditField)((Button)sender).DataContext;
         field.Value = field.ResetValue;
+        if (field.Label == "专属技能") UpdateRoleScope();
     }
 
     private void AddParameter(object sender, RoutedEventArgs e)
@@ -294,26 +296,128 @@ public partial class EditorWindow : Window
         e.Handled = true;
     }
 
+    private bool PickingSkill => active?.Key == "pet" && picking?.Label == "专属技能";
+    private string SlashLocation(bool installed) => installed && session!.NeedsRuntimeUpgrade
+        ? "该版本的连斩可能延迟显示击杀结果。请在“自定义技能与道具”中点“预览修复旧版技能”。"
+        : "连斩入口  ·  迷宫右上角或魔法书 → 特殊";
+
+    private string SkillScope(EditField field, string option)
+    {
+        if (!session!.CustomSkills.Contains(option)) return "游戏技能";
+        string scope = session.IsBoundSkill(field, option) ? "按冈布奥绑定" : "按技能编号全局挂载";
+        return scope + (session.SkillIcons(option).Active.Length > 0 ? "  ·  含连斩" : "  ·  无连斩");
+    }
+
+    private void UpdateRoleScope()
+    {
+        RoleScope.Visibility = Visibility.Collapsed;
+        if (active?.Key != "pet" || session == null || Entries.SelectedItem is not EditEntry role) return;
+        var field = role.Fields.FirstOrDefault(f => f.Label == "专属技能");
+        if (field == null || !session.CustomSkills.Contains(field.Value)) return;
+        RoleScope.Visibility = Visibility.Visible;
+        RoleScope.Text = $"专属技能  ·  {(field.Changed ? "未写入草稿" : "当前配置")}  ·  {SkillScope(field, field.Value)}\n"
+            + "需由该冈布奥出战或加入灵魂链接。" + (session.SkillIcons(field.Value).Active.Length > 0 ? "\n" + SlashLocation(!field.Changed) : "");
+    }
+
     private void Pick(object sender, RoutedEventArgs e)
     {
         picking = (EditField)((Button)sender).DataContext;
-        PickTitle.Text = picking.Label + "  ·  按名称或编号筛选";
+        PickTitle.Text = PickingSkill && Entries.SelectedItem is EditEntry owner
+            ? owner.Title + "  ·  选择专属技能" : picking.Label + "  ·  按名称或编号筛选";
+        SkillFilters.Visibility = PickingSkill ? Visibility.Visible : Visibility.Collapsed;
+        if (PickingSkill)
+        {
+            try { RefreshLibrary(); }
+            catch (Exception ex) { LibraryHint.Text = "未能刷新个人技能库。 " + ex.Message; }
+            (session!.CustomSkills.Contains(picking.Value) ? CustomSkills : AllSkills).IsChecked = true;
+        }
         PickHint.Visibility = picking.OptionHints is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         Editor.Visibility = Visibility.Collapsed;
         Picker.Visibility = Visibility.Visible;
         OptionQuery.Clear();
-        Options.ItemsSource = picking.Options;
-        Options.SelectedItem = picking.Value;
-        if (Options.SelectedItem != null) Options.ScrollIntoView(Options.SelectedItem);
+        ShowOptions(picking.Value);
         OptionQuery.Focus();
     }
 
-    private void FilterOptions(object sender, TextChangedEventArgs e)
+    private void RefreshLibrary()
+    {
+        session!.RefreshCustomSkills();
+        LibraryHint.Text = $"当前配置  ·  {picking!.Original}  ·  {SkillScope(picking, picking.Original)}\n"
+            + "角色绑定优先于全局挂载。需由已装备的冈布奥出战或加入灵魂链接。选用后先改草稿，确认写入后重启游戏。";
+        if (!string.IsNullOrWhiteSpace(session.LibraryNotice)) LibraryHint.Text += "\n" + session.LibraryNotice;
+    }
+
+    private void FilterOptions(object sender, RoutedEventArgs e)
+    {
+        if (picking != null) ShowOptions(Options.SelectedItem as string);
+    }
+
+    private void ShowOptions(string? previous)
     {
         if (picking == null) return;
-        Options.ItemsSource = picking.Options!.Where(o =>
-            o.Contains(OptionQuery.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
-        Options.SelectedIndex = Options.Items.Count > 0 ? 0 : -1;
+        string search = OptionQuery.Text.Trim();
+        var list = picking.Options!.Where(o => o.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+            (!PickingSkill || AllSkills.IsChecked == true ||
+                session!.CustomSkills.Contains(o) == (CustomSkills.IsChecked == true))).ToArray();
+        Options.ItemsSource = list;
+        Options.SelectedItem = previous != null && list.Contains(previous) ? previous : list.FirstOrDefault();
+        if (Options.SelectedItem != null) Options.ScrollIntoView(Options.SelectedItem);
+        UpdateDetail();
+        if (PickingSkill) Status.Text = $"找到 {list.Length} 项。按名称或编号搜索，选中后可查看说明。";
+    }
+
+    private void OptionChanged(object sender, SelectionChangedEventArgs e) => UpdateDetail();
+
+    private void UpdateDetail()
+    {
+        ChooseOption.IsEnabled = Options.SelectedItem is string;
+        if (!PickingSkill) return;
+        OptionDetailScroll.ScrollToTop();
+        if (Options.SelectedItem is not string selected)
+        {
+            PassiveIcon.Visibility = ActiveIcon.Visibility = Visibility.Collapsed;
+            Assignment.Visibility = Visibility.Collapsed;
+            OptionKind.Text = "没有匹配的技能";
+            OptionDetail.Text = "可清空搜索或新建技能。缺图、需要外部 UI 的草稿请先完善再收录。";
+            return;
+        }
+        OptionKind.Text = session!.CustomSkills.Contains(selected) ? "自定义技能" : "游戏技能";
+        if (selected == picking!.Value) OptionKind.Text += picking.Changed ? "  ·  当前草稿" : "  ·  当前已选";
+        else if (selected == picking.Original) OptionKind.Text += "  ·  修改前";
+        var icons = session.SkillIcons(selected);
+        Assignment.Visibility = session.CustomSkills.Contains(selected) ? Visibility.Visible : Visibility.Collapsed;
+        if (Assignment.Visibility == Visibility.Visible)
+        {
+            string roles = session.AssignedRoles(selected);
+            string caption = selected == picking.Original ? "当前配置" : "选用后";
+            Assignment.Text = $"{caption}  ·  {SkillScope(picking, selected)}\n"
+                + (roles.Length == 0 ? "尚无冈布奥装备此版本。" : $"已装备（不含草稿）  ·  {roles}")
+                + (icons.Active.Length > 0 ? "\n" + SlashLocation(selected == picking.Original) : "");
+        }
+        PassiveIcon.Source = StackIcon.Preview(icons.Passive);
+        ActiveIcon.Source = StackIcon.Preview(icons.Active);
+        PassiveIcon.Visibility = PassiveIcon.Source == null ? Visibility.Collapsed : Visibility.Visible;
+        ActiveIcon.Visibility = ActiveIcon.Source == null ? Visibility.Collapsed : Visibility.Visible;
+        OptionDetail.Text = picking.OptionHints?.GetValueOrDefault(selected) ?? "暂无描述。";
+    }
+
+    private void CreateSkill(object sender, RoutedEventArgs e)
+    {
+        if (!PickingSkill) return;
+        var dialog = new CreationWindow(root) { Owner = this, ForSkillPicker = true };
+        bool use = dialog.ShowDialog() == true;
+        try
+        {
+            // 即使返回时未选用，玩家也可能已单独保存作品。只刷新候选，保留各角色的草稿。
+            RefreshLibrary();
+            ShowOptions(Options.SelectedItem as string);
+            if (!use || dialog.SelectedSkill == null) return;
+            string option = session!.SkillOption(dialog.SelectedSkill);
+            if (!picking!.Options!.Contains(option))
+                throw new InvalidOperationException("未能在专属技能中找到新作品，请重新打开选择器。");
+            ChooseValue(option);
+        }
+        catch (Exception ex) { Status.Text = "角色草稿未变。 " + ex.Message; }
     }
 
     private void ShowOptionHint(object sender, ToolTipEventArgs e)
@@ -331,9 +435,16 @@ public partial class EditorWindow : Window
 
     private void Choose(object sender, RoutedEventArgs e)
     {
-        if (Options.SelectedItem is not string selected) return;
+        if (Options.SelectedItem is string selected) ChooseValue(selected);
+    }
+
+    private void ChooseValue(string selected)
+    {
+        bool custom = PickingSkill && session!.CustomSkills.Contains(selected);
         picking!.Value = selected;
-        Back(sender, e);
+        if (PickingSkill) UpdateRoleScope();
+        Back(this, new());
+        if (custom) Status.Text = "已选用自定义专属技能。写入前核对角色和文件，重启游戏后在迷宫中查看效果。";
     }
 
     private void Back(object sender, RoutedEventArgs e)
@@ -370,6 +481,9 @@ public partial class EditorWindow : Window
         if (backup != null && current.Table?.Changed == true)
             throw new InvalidOperationException("请先写入草稿，或重新读取以放弃修改，再恢复备份。");
         pending = await Task.Run(() => current.Preview(backup));
+        ReviewTarget.Text = active?.Key == "pet" && backup == null
+            ? "本次写入的配置文件见下方明细。自定义专属技能按冈布奥绑定，请重启后在迷宫内核对。"
+            : Target.Text;
         Diff.Text = pending.Summary;
         Diff.ScrollToHome();
         Consent.IsChecked = false;

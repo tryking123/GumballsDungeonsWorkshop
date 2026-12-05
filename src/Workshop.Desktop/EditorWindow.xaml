@@ -98,7 +98,7 @@
        <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
          <Button DockPanel.Dock="Right" Content="预览全部改动" Background="#11766A" Foreground="White" Click="Prepare"/>
-         <TextBlock Text="全局配置  ·  影响所有角色" Foreground="#945319" VerticalAlignment="Center"/>
+         <TextBlock Text="安装目录内各账号共用配置" Foreground="#945319" VerticalAlignment="Center"/>
         </DockPanel>
         <ComboBox x:Name="FieldGroups" DockPanel.Dock="Top" Visibility="Collapsed" Padding="10,5" Margin="0,0,0,12"
                   AutomationProperties.Name="编辑字段分组" SelectionChanged="SelectGroup"/>
@@ -121,6 +121,7 @@
            </TextBlock>
            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </DockPanel>
+          <TextBlock x:Name="RoleScope" TextWrapping="Wrap" Visibility="Collapsed" Foreground="#11766A" Margin="0,0,0,9"/>
           <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                      MaxHeight="46" Foreground="#385762" Margin="0,0,0,8" ToolTipService.ShowDuration="60000">
            <TextBlock.ToolTip>
@@ -301,18 +302,50 @@
      <TextBlock DockPanel.Dock="Right" x:Name="PickHint" Text="ⓘ 悬停查看说明" Foreground="#11766A" VerticalAlignment="Center"/>
      <TextBlock x:Name="PickTitle" FontSize="19" FontWeight="Bold" TextWrapping="Wrap"/>
     </DockPanel>
+    <StackPanel DockPanel.Dock="Top" x:Name="SkillFilters" Visibility="Collapsed" Margin="0,12,0,0">
+     <DockPanel LastChildFill="False">
+      <Button DockPanel.Dock="Right" Content="新建技能" Click="CreateSkill" Background="#11766A" Foreground="White"/>
+      <RadioButton x:Name="AllSkills" Content="全部技能" GroupName="skills" VerticalAlignment="Center" Checked="FilterOptions"/>
+      <RadioButton x:Name="NativeSkills" Content="游戏技能" GroupName="skills" VerticalAlignment="Center" Margin="18,0" Checked="FilterOptions"/>
+      <RadioButton x:Name="CustomSkills" Content="自定义技能" GroupName="skills" VerticalAlignment="Center" Checked="FilterOptions"/>
+     </DockPanel>
+     <TextBlock x:Name="LibraryHint" TextWrapping="Wrap" Foreground="#54707A" Margin="0,7,0,0"/>
+    </StackPanel>
     <TextBox DockPanel.Dock="Top" x:Name="OptionQuery" Padding="10,6" Margin="0,12" TextChanged="FilterOptions" AutomationProperties.Name="搜索选项"/>
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
      <Button Content="取消" Click="Back"/>
-     <Button Content="选用" Click="Choose" Margin="8,0,0,0" Background="#11766A" Foreground="White"/>
+     <Button x:Name="ChooseOption" Content="选用" Click="Choose" Margin="8,0,0,0" Background="#11766A" Foreground="White"/>
     </StackPanel>
-    <ListBox x:Name="Options" Background="White" MouseDoubleClick="Choose">
+    <Border DockPanel.Dock="Right" Visibility="{Binding Visibility, ElementName=SkillFilters}" Margin="12,0,0,0"
+            CornerRadius="9" Width="332" Background="White" Padding="15">
+     <ScrollViewer x:Name="OptionDetailScroll" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+       <TextBlock x:Name="OptionKind" Foreground="#11766A" TextWrapping="Wrap"/>
+       <StackPanel Orientation="Horizontal">
+        <StackPanel Margin="0,0,14,0">
+         <Image x:Name="PassiveIcon" Width="54" Height="54" Margin="0,10,0,3" Visibility="Collapsed"
+                ToolTip="专属技能图标" RenderOptions.BitmapScalingMode="HighQuality"/>
+         <TextBlock Text="被动" HorizontalAlignment="Center" Visibility="{Binding Visibility, ElementName=ActiveIcon}"/>
+        </StackPanel>
+        <StackPanel>
+         <Image x:Name="ActiveIcon" Width="54" Height="54" Margin="0,10,0,3" Visibility="Collapsed"
+                ToolTip="连斩主动图标" RenderOptions.BitmapScalingMode="HighQuality"/>
+         <TextBlock Text="主动" HorizontalAlignment="Center" Visibility="{Binding Visibility, ElementName=ActiveIcon}"/>
+        </StackPanel>
+       </StackPanel>
+       <TextBlock Text="{Binding SelectedItem, ElementName=Options}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" Margin="0,8"/>
+       <TextBlock x:Name="Assignment" TextWrapping="Wrap" Foreground="#945319" Margin="0,0,0,8"/>
+       <TextBlock x:Name="OptionDetail" TextWrapping="Wrap"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
+    <ListBox x:Name="Options" Background="White" MouseDoubleClick="Choose" SelectionChanged="OptionChanged">
      <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
     </ListBox>
    </DockPanel>
    <DockPanel x:Name="Review" Visibility="Collapsed">
     <TextBlock DockPanel.Dock="Top" Text="写入前核对" FontSize="24" FontWeight="Bold"/>
-    <TextBlock DockPanel.Dock="Top" Text="{Binding Text, ElementName=Target}" TextWrapping="Wrap" Margin="0,10"/>
+    <TextBlock x:Name="ReviewTarget" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,10"/>
     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
      <CheckBox x:Name="Consent" Margin="0,0,0,10"/>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

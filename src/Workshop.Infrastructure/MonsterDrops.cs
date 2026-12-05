@@ -19,9 +19,11 @@ internal sealed class MonsterDrops
     {
         if (rows.Length != 4127) throw new InvalidDataException("怪物表条目数量不符。");
         // 独立校验物品编号和类别。修改售价或替换最后一条掉落引用均不影响选项。
-        string path = Path.Combine(root, "src", "game", "csv", "item.luac");
-        if (new FileInfo(path).Length > 3_100_000) throw new InvalidDataException("物品表过大。");
-        var items = Regex.Matches(File.ReadAllText(path), """\(\["wigjj,sv"\]=([0-9f]+)\n\["pocf"\]=([0-9]+)\n""");
+        var data = GameTables.Dependency(root, "item");
+        var mounts = CreationTable.HasMounts(data) ? new CreationTable(root, "item", data) : null;
+        data = mounts?.Source ?? data;
+        if (data.Length > 3_100_000) throw new InvalidDataException("物品表过大。");
+        var items = Regex.Matches(Encoding.UTF8.GetString(data), """\(\["wigjj,sv"\]=([0-9f]+)\n\["pocf"\]=([0-9]+)\n""");
         string index = string.Concat(items.Select(m => $"{m.Groups[1].Value}|{m.Groups[2].Value}\n"));
         if (Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(index))) !=
             "e586c9d34c48fc0af679930b85503c869940f8b2362ca456b1f9dba65c0d323c")
@@ -36,6 +38,8 @@ internal sealed class MonsterDrops
             string id = Expand(item.Groups[1].Value);
             string name = words[id];
             if (name is "个" or "副" or "颗" || name.Contains("不显示")) continue;
+            if (mounts != null && int.TryParse(Decode(id), out int number) && mounts.Mounted.TryGetValue(number, out var content))
+                name = $"{content.Name}（原{name}）";
             string title = $"{name} · {Decode(id)}";
             names.Add(id, title);
             if (type == "8") direct.Add(title);

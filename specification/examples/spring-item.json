@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "kind": "Item",
+  "name": "清泉露",
+  "description": "使用时恢复 {1} 点生命和 {2} 点魔法。",
+  "showEffects": false,
+  "highlight": true,
+  "needsSpecialUi": false,
+  "effects": [
+    { "code": "healHp", "amount": 20, "growth": 0 },
+    { "code": "healMp", "amount": 10, "growth": 0 }
+  ],
+  "notice": "已使用清泉露"
+}

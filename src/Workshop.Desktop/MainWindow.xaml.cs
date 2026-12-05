@@ -49,6 +49,12 @@ public partial class MainWindow : Window
         new EditorWindow(model.Root, (string)((Button)sender).Tag) { Owner = this }.ShowDialog();
     }
 
+    private void CreateContent(object sender, RoutedEventArgs e) =>
+        new CreationWindow(model.Root) { Owner = this }.ShowDialog();
+
+    private void CreateAssets(object sender, RoutedEventArgs e) =>
+        new SkillAssetsWindow { Owner = this }.ShowDialog();
+
     private void UpdateApp(object sender, RoutedEventArgs e)
     {
         if (new UpdateWindow { Owner = this }.ShowDialog() == true) Close();

@@ -6,7 +6,41 @@ using System.Text.Unicode;
 
 namespace Workshop.Core;
 
-public enum CreationKind { Skill, Item }
+public enum CreationKind { Skill, Item, Equipment }
+
+public enum EquipmentSlot { Helmet = 1, Chest, Gloves, Belt, Necklace, Ring, Boots, Cloak }
+
+public sealed record EquipmentDesign(EquipmentSlot Slot = EquipmentSlot.Chest, int KillHealth = 0,
+    int BossHealth = 0, string Icon = "")
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GrowthRank { get; init; }
+
+    public static string SlotName(EquipmentSlot slot) => slot switch
+    {
+        EquipmentSlot.Helmet => "头盔", EquipmentSlot.Chest => "胸甲", EquipmentSlot.Gloves => "手套",
+        EquipmentSlot.Belt => "腰带", EquipmentSlot.Necklace => "项链", EquipmentSlot.Ring => "戒指",
+        EquipmentSlot.Boots => "鞋子", EquipmentSlot.Cloak => "披风",
+        _ => throw new InvalidDataException("请选择受支持的装备槽位。")
+    };
+
+    internal void Validate()
+    {
+        _ = SlotName(Slot);
+        if (KillHealth is < 0 or > 9999 || BossHealth is < 0 or > 9999)
+            throw new InvalidDataException("击杀获得的生命上限须在 0–9999 之间。");
+        if (GrowthRank && KillHealth == 0 && BossHealth == 0)
+            throw new InvalidDataException("生命成长升星需要配置至少一种击杀加值。");
+        StackSkill.ValidateIcon(Icon);
+    }
+
+    internal IEnumerable<string> GrowthLines()
+    {
+        if (KillHealth != 0) yield return $"击杀普通敌人 · 装备生命上限 +{KillHealth}";
+        if (BossHealth != 0) yield return $"击杀 Boss · 装备生命上限 +{BossHealth}";
+        if (GrowthRank) yield return "累计击杀加成 · 2000 达 2 星，3000 达 3 星，4000 达 4 星，5000 达 5 星，6000 起为 6 星";
+    }
+}
 
 public sealed record EffectRule(string Code, string Label, int Max, bool RequiresItem = false);
 
@@ -21,10 +55,16 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StackSkill? Stack { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EquipmentDesign? Equipment { get; init; }
     public const int MaxDraftBytes = 384 * 1024;
-    public Creation WithoutIcon() => Stack == null ? this : this with
+    public const int FirstCustomItemId = 950001;
+    public const int LastCustomItemId = 959999;
+    public static bool IsCustomItemId(int id) => id is >= FirstCustomItemId and <= LastCustomItemId;
+    public Creation WithoutIcon() => this with
     {
-        Stack = Stack with { Icon = "", Slash = Stack.Slash is { } slash ? slash with { Icon = "" } : null }
+        Stack = Stack == null ? null : Stack with { Icon = "", Slash = Stack.Slash is { } slash ? slash with { Icon = "" } : null },
+        Equipment = Equipment == null ? null : Equipment with { Icon = "" }
     };
     public static IReadOnlyList<int> CarriedItems { get; } = [7258, 7215, 7219, 7255, 7777, 17713];
 
@@ -33,7 +73,8 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
         AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter<CreationKind>(allowIntegerValues: false) },
+        Converters = { new JsonStringEnumConverter<CreationKind>(allowIntegerValues: false),
+            new JsonStringEnumConverter<EquipmentSlot>(allowIntegerValues: false) },
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All), MaxDepth = 6
     };
 
@@ -48,17 +89,22 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
         new("attack", "攻击", 550), new("magic", "魔力", 250),
         new("hp", "生命上限", 1000), new("mp", "魔法上限", 300)
     ];
+    private static readonly IReadOnlyList<EffectRule> Gear = Skills.Take(5).ToArray();
 
     [JsonIgnore] public int Levels => Kind == CreationKind.Skill ? 5 : 1;
     public static IReadOnlyList<EffectRule> Rules(CreationKind kind) => kind switch
     {
-        CreationKind.Skill => Skills, CreationKind.Item => Items,
+        CreationKind.Skill => Skills, CreationKind.Item => Items, CreationKind.Equipment => Gear,
         _ => throw new InvalidDataException("未知作品类型。")
     };
 
-    public static Creation New(CreationKind kind) => kind == CreationKind.Skill
-        ? new(1, kind, "坚韧意志", "专属技能 · 第 {等级} 级", true, true, false, [new("attack", 1, 1)])
-        : new(1, kind, "清泉露", "使用后生效", true, true, false, [new("healHp", 20, 0)]);
+    public static Creation New(CreationKind kind) => kind switch
+    {
+        CreationKind.Skill => new(1, kind, "坚韧意志", "专属技能 · 第 {等级} 级", true, true, false, [new("attack", 1, 1)]),
+        CreationKind.Item => new(1, kind, "清泉露", "使用后生效", true, true, false, [new("healHp", 20, 0)]),
+        CreationKind.Equipment => new(1, kind, "新胸甲", "", true, true, false, [new("hp", 10, 0)]) { Equipment = new() },
+        _ => throw new InvalidDataException("未知作品类型。")
+    };
 
     public static Creation NewStackSkill() =>
         new(2, CreationKind.Skill, "剑心犹在", "剑意随探索和战斗积累。", true, true, false, [])
@@ -99,6 +145,13 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
     {
         if (Version != (Stack == null ? 1 : Stack.Slash == null ? 2 : 3))
             throw new InvalidDataException("作品格式版本与技能类型不一致。");
+        if ((Kind == CreationKind.Equipment) != (Equipment != null))
+            throw new InvalidDataException("作品类型与装备配置不一致。");
+        if (Equipment != null)
+        {
+            if (Notice != "") throw new InvalidDataException("装备没有使用成功提示。");
+            Equipment.Validate();
+        }
         CheckName(Name);
         if (Description == null || Description.Length > 1024 || Notice == null || Notice.Length > 128)
             throw new InvalidDataException("说明限 1024 字，提示限 128 字。");
@@ -144,7 +197,8 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
         return rule.RequiresItem ? $"{rule.Label} #{e.ItemId} × {e.At(level)}" : $"{rule.Label} +{e.At(level)}";
     }
 
-    public string EffectsAt(int level) => Stack?.Summary() ?? string.Join("\n", Effects.Select(e => Summary(e, level)));
+    public string EffectsAt(int level) => Stack?.Summary() ?? string.Join("\n",
+        Effects.Select(e => Summary(e, level)).Concat(Equipment?.GrowthLines() ?? []));
     private string Paint(string value) => Highlight ? "[blue]" + value + "[-]" : value;
 
     private string Expand(string input, int level, bool color)
@@ -169,8 +223,19 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
     public string Display(int level)
     {
         string body = Expand(Description, level, true);
-        if (!ShowEffects) return body;
-        var lines = EffectsAt(level).Split('\n').Select(Paint);
+        return ShowEffects ? AddEffects(body, EffectsAt(level).Split('\n')) : body;
+    }
+
+    /// <summary>装备面板会另外展示原生属性，此处补充正文和成长规则。</summary>
+    public string EquipmentTooltip()
+    {
+        string body = Expand(Description, 1, true);
+        return ShowEffects && Equipment is { } equipment ? AddEffects(body, equipment.GrowthLines()) : body;
+    }
+
+    private string AddEffects(string body, IEnumerable<string> effects)
+    {
+        var lines = effects.Select(Paint);
         return string.Join("\n", body.Length == 0 ? lines : lines.Prepend(body));
     }
 

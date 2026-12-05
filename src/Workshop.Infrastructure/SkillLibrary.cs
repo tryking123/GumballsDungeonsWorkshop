@@ -17,7 +17,7 @@ public static class SkillLibrary
             work.Stack?.Icon == "" || work.Stack?.Slash?.Icon == "") return false;
         try { work.Validate(); }
         catch (InvalidDataException) { return false; }
-        return work.Effects.All(e => e.Code != "carry" || ItemCreations.Supports(e.ItemId));
+        return work.Effects.All(e => e.Code != "carry" || ItemCreations.SupportsCarry(e.ItemId));
     }
 
     private static string Digest(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));

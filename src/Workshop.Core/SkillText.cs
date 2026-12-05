@@ -214,7 +214,8 @@ public sealed partial class SkillText : INotifyPropertyChanged
     }
 
     public void Reset() => Load(Original, initial);
-    internal void CopyFrom(SkillText source) => Load(source.Template, source.Values);
+    /// <summary>以另一份草稿的描述正文和参数更新当前编辑内容。</summary>
+    public void CopyFrom(SkillText source) => Load(source.Template, source.Values);
 
     private void Load(string text, IEnumerable<ParameterData> values)
     {

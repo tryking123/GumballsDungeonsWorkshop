@@ -25,22 +25,25 @@
   <TextBlock DockPanel.Dock="Bottom" x:Name="Status" TextWrapping="Wrap" Margin="2,10,0,0" Foreground="#385762"/>
   <Grid x:Name="Surface">
    <DockPanel x:Name="Editor">
-    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,14">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
       <Button Content="新建技能" Click="NewSkill" Padding="7,8"/>
       <Button Content="新建叠层被动" Click="NewPassive" Padding="7,8" Margin="5,0,0,0"/>
       <Button Content="新建主动技能" Click="NewActive" Padding="7,8" Margin="5,0,0,0"/>
       <Button x:Name="ItemButton" Content="新建道具" Click="NewItem" Padding="7,8" Margin="5,0,0,0"/>
+      <Button x:Name="EquipmentButton" Content="新建装备" Click="NewEquipment" Padding="7,8" Margin="5,0,0,0"/>
+      <Button x:Name="HeartsteelButton" Content="心之钢" Click="NewHeartsteel" Padding="7,8" Margin="5,0,0,0"/>
       <Button Content="剑心犹在示例" Click="NewStackSkill" Padding="6,8" Margin="8,0,3,0" ToolTip="仅创建剑心犹在被动"/>
       <Button Content="＋无敌斩" Click="NewLinkedSkill" Padding="6,8" Margin="0,0,8,0" ToolTip="新建剑心犹在＋无敌斩组合"/>
       <Button Content="打开…" Click="OpenDraft" Padding="7,8" ToolTip="打开草稿或模板"/>
       <Button x:Name="Save" Content="保存草稿…" Click="SaveDraft" Padding="9,8" Margin="6,0,0,0" Background="#116B60" Foreground="White"/>
-     </StackPanel>
+     </WrapPanel>
      <StackPanel>
       <TextBlock x:Name="KindTitle" FontSize="21" FontWeight="Bold"/>
       <TextBlock x:Name="SourceName" Style="{StaticResource Hint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
      </StackPanel>
-    </DockPanel>
+    </Grid>
     <Border DockPanel.Dock="Top" x:Name="UpgradeNotice" Visibility="Collapsed" Background="#FFF3D6"
             BorderBrush="#E0B967" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,10">
      <DockPanel>
@@ -63,6 +66,31 @@
          <TextBlock Style="{StaticResource Heading}" Text="名称"/>
         </DockPanel>
         <TextBox x:Name="DraftName" Margin="0,8,0,15" TextChanged="UpdatePreview" AutomationProperties.Name="名称" MaxLength="64"/>
+        <StackPanel x:Name="EquipmentFields" Visibility="Collapsed" Margin="0,0,0,14">
+         <DockPanel x:Name="EquipmentIconPanel" LastChildFill="False" Margin="0,0,0,10">
+          <Image x:Name="EquipmentIconPreview" Width="38" Height="38" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Button Content="选择装备图标…" Click="SelectEquipmentIcon" Padding="8,5" Margin="0,0,5,0"/>
+          <Button Content="移除" Click="ClearEquipmentIcon" Padding="8,5"/>
+         </DockPanel>
+         <TextBlock Text="装备槽位" Style="{StaticResource Heading}"/>
+         <ComboBox x:Name="GearSlot" DisplayMemberPath="Value" SelectedValuePath="Key" SelectionChanged="UpdatePreview"
+                   Margin="0,5,0,10" AutomationProperties.Name="装备槽位"/>
+         <UniformGrid Columns="2">
+          <StackPanel Margin="0,0,7,0">
+           <TextBlock Text="击杀普通敌人增加生命上限" Style="{StaticResource Hint}"/>
+           <TextBox x:Name="GearKillHealth" TextChanged="UpdatePreview" Margin="0,4,0,0"
+                    AutomationProperties.Name="每次击杀普通敌人增加的装备生命上限"/>
+          </StackPanel>
+          <StackPanel>
+           <TextBlock Text="击杀 Boss 增加生命上限" Style="{StaticResource Hint}"/>
+           <TextBox x:Name="GearBossHealth" TextChanged="UpdatePreview" Margin="0,4,0,0"
+                    AutomationProperties.Name="每次击杀 Boss 增加的装备生命上限"/>
+          </StackPanel>
+         </UniformGrid>
+         <CheckBox x:Name="GearGrowthRank" Content="随击杀成长提升装备星级" Margin="0,10,0,0"
+                   Checked="UpdatePreview" Unchecked="UpdatePreview"
+                   ToolTip="仅计算本局击杀增加的生命上限。累计增加 2000、3000、4000、5000、6000 时，分别升到 2、3、4、5、6 星。"/>
+        </StackPanel>
         <StackPanel x:Name="StackFields">
          <DockPanel>
           <Button DockPanel.Dock="Right" Content="素材与 AI…" Click="EditAssets" Padding="9,6" Margin="6,0,0,0"/>
@@ -227,7 +255,7 @@
              <DockPanel Visibility="{Binding Rule.RequiresItem, Converter={StaticResource Show}}" Margin="20,8,0,0" LastChildFill="False">
               <TextBlock Text="道具编号" Margin="0,0,9,0" VerticalAlignment="Center"/>
               <TextBox Width="95" Text="{Binding ItemId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="道具编号"/>
-              <Button Content="从游戏中选…" Click="PickItem" Padding="9,5" Margin="8,0,0,0"/>
+              <Button Content="选择道具或装备…" Click="PickItem" Padding="9,5" Margin="8,0,0,0"/>
              </DockPanel>
             </StackPanel>
            </Border>
@@ -355,8 +383,9 @@
        </Border>
        <Border x:Name="MountCard" Background="White" CornerRadius="10" Padding="16" Margin="0,12,0,0">
         <StackPanel>
-         <TextBlock Text="全局挂载 · 按编号替换" Style="{StaticResource Heading}"/>
+         <TextBlock x:Name="MountHeading" Style="{StaticResource Heading}"/>
          <TextBlock x:Name="Impact" Style="{StaticResource Hint}" Margin="0,6,0,10"/>
+         <Button x:Name="InstallItem" Content="预览安装或更新" Click="PrepareInstall" Margin="0,0,0,7" Visibility="Collapsed"/>
          <Button x:Name="Pick" Content="选择挂载目标…" Click="PickTarget"/>
          <TextBlock x:Name="TargetLabel" TextWrapping="Wrap" Margin="0,8,0,8"/>
          <UniformGrid x:Name="MountedActions" Columns="2" Margin="0,0,0,8">

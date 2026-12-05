@@ -86,7 +86,7 @@ public static partial class GameTables
     {
         var entries = Open(root, "pet", pets).Entries;
         // 从已校验的配置读编号，不依赖下拉选项的显示格式。
-        var roles = ReadText(pets).Split(PetPrefix).Skip(1).Zip(entries).ToArray();
+        var roles = RoleBattleItems.Read(root, ReadText(pets)).Source.Split(PetPrefix).Skip(1).Zip(entries).ToArray();
         roleNames = roles.ToDictionary(p => Number(Id(p.First)), p => p.Second.Title);
         return roles.Where(p => !bindings.ContainsKey(Number(Id(p.First))))
             .GroupBy(p => Number(Scalar(p.First, "jcfwsgi")))
@@ -95,7 +95,7 @@ public static partial class GameTables
 
     internal static void ValidateBindingIds(string root, IEnumerable<int> ids)
     {
-        string text = ReadText(Dependency(root, "pet"));
+        string text = RoleBattleItems.Read(root, ReadText(Dependency(root, "pet"))).Source;
         CheckPetStructure(text);
         var valid = text.Split(PetPrefix).Skip(1).Select(row => Number(Id(row))).ToHashSet();
         if (ids.Any(id => !valid.Contains(id))) throw new InvalidDataException("角色绑定含有未知的冈布奥。");
@@ -109,6 +109,8 @@ public static partial class GameTables
 
     private static EditTable Pets(string root, string text, Dictionary<(string, string), string> words, PetSkillPicker? picker)
     {
+        var (source, battleItems) = RoleBattleItems.Read(root, text);
+        text = source;
         CheckPetStructure(text);
         // 从固定的技能头生成选项，以免转配后原技能从列表消失。排除同类中原版未分配的技能。
         var drafts = new Dictionary<string, (TextData Data, string Line)>();
@@ -147,18 +149,32 @@ public static partial class GameTables
                 Regex.Replace(hint, "⟦[^⟧]+⟧", "〔随等级变化〕");
         }
         var entries = new List<EditEntry>();
+        var roles = new List<int>();
+        RoleBattleItems.Catalog? items = null;
+        string carryNotice = "";
+        if (picker != null)
+        {
+            try { items = new(root, words); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                items = new();
+                carryNotice = "\n暂时无法读取出战携带的道具列表。" + ex.Message;
+            }
+        }
         picker?.Initialize(pools["jcfwsgi"].ToDictionary(p => p.Key, p => Number(p.Value)), hints);
         var values = new Dictionary<int, (string Key, EditField Field)>();
         int offset = text.IndexOf(PetPrefix, StringComparison.Ordinal) + PetPrefix.Length;
         foreach (var row in text.Split(PetPrefix).Skip(1))
         {
+            int role = Number(Id(row));
+            roles.Add(role);
             var fields = new List<EditField>();
             foreach (Match match in PetValue.Matches(row))
             {
                 string key = match.Groups["key"].Value, raw = match.Groups["value"].Value;
                 var field = key switch
                 {
-                    "jcfwsgi" when picker != null => picker.Field(Number(Id(row)), Title(words, "jesii", raw)),
+                    "jcfwsgi" when picker != null => picker.Field(role, Title(words, "jesii", raw)),
                     "pgifrp" or "jcfwsgi" => new EditField(key == "pgifrp" ? "天赋" : "专属技能",
                         Title(words, "jesii", raw), options[key]) { OptionHints = hints },
                     "9" or "5" or "2" or "4" => new EditField($"升阶金币 · 第 {Decode(key)} 档",
@@ -172,19 +188,33 @@ public static partial class GameTables
             }
             entries.Add(new(Title(words, "cfp", Id(row)),
                 $"类型 {Decode(Scalar(row, "pocf"))}。转配选择技能的起始等级。可在技能表按名称或编号编辑效果。升阶费用保留原材料需求，不改当前星级。" +
-                (Id(row) == "9" ? "\n新档请先保持攻击为 1。教学要求多次攻击野猪，一击击败会卡住引导。" : ""),
+                (Id(row) == "9" ? "\n新档请先保持攻击为 1。教学要求多次攻击野猪，一击击败会卡住引导。" : "") + carryNotice,
                 fields.OrderBy(f => f.Options != null ? 0 : f.Label.StartsWith("升阶") ? 2 : 1)
-                    .ThenBy(f => f.Label.StartsWith("升阶") ? f.Label : "").ToArray()));
+                    .ThenBy(f => f.Label.StartsWith("升阶") ? f.Label : "").ToArray())
+            { BattleItems = items?.Fields(battleItems.GetValueOrDefault(role) ?? []) ?? [] });
             offset += row.Length + PetPrefix.Length;
         }
-        return new(entries, () => Utf8.GetBytes(PetValue.Replace(text, match =>
+        if (battleItems.Keys.Except(roles).Any()) throw new InvalidDataException("出战携带配置含有未知的冈布奥。");
+        return new(entries, () =>
         {
-            var (key, field) = values[match.Index];
-            if (!field.Changed) return match.Value;
-            if (key == "jcfwsgi" && picker?.Custom.Contains(field.Value) == true) return match.Value;
-            return match.Groups["prefix"].Value + (pools.TryGetValue(key, out var pool)
-                ? pool[field.Value] : Encode(field.Value));
-        })));
+            string updated = PetValue.Replace(text, match =>
+            {
+                var (key, field) = values[match.Index];
+                if (!field.Changed) return match.Value;
+                if (key == "jcfwsgi" && picker?.Custom.Contains(field.Value) == true) return match.Value;
+                return match.Groups["prefix"].Value + (pools.TryGetValue(key, out var pool)
+                    ? pool[field.Value] : Encode(field.Value));
+            });
+            var bindings = new Dictionary<int, RoleBattleItem[]>(battleItems);
+            foreach (var (role, entry) in roles.Zip(entries))
+            {
+                if (!entry.BattleItems.Any(slot => slot.Item.Changed || slot.Amount.Changed)) continue;
+                var carry = RoleBattleItems.FromFields(entry);
+                if (carry.Length == 0) bindings.Remove(role);
+                else bindings[role] = carry;
+            }
+            return Utf8.GetBytes(RoleBattleItems.Render(root, updated, bindings));
+        });
     }
 
     internal static string Attribute(string key) => key switch

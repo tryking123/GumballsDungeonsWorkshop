@@ -5,16 +5,16 @@ using System.Windows.Media.Imaging;
 
 namespace Workshop.Desktop;
 
-/// <summary>只保留居中圆形裁切后的 RGBA 像素。作品不记录原始路径或图片元数据。</summary>
+/// <summary>将图片转换为固定尺寸的 RGBA 图标。作品不记录原始路径或图片元数据。</summary>
 internal static class StackIcon
 {
     private const int Size = 64;
     private const int Stride = Size * 4;
 
-    public static string Load(string path)
+    public static string Load(string path, bool round = true)
     {
         using var file = File.OpenRead(path);
-        return Decode(file, Path.GetExtension(path).ToLowerInvariant());
+        return Decode(file, Path.GetExtension(path).ToLowerInvariant(), round);
     }
 
     public static string FromImage(byte[] image)
@@ -33,7 +33,7 @@ internal static class StackIcon
         return stream.ToArray();
     }
 
-    private static string Decode(Stream file, string extension)
+    private static string Decode(Stream file, string extension, bool round = true)
     {
         if (file.Length > 16 * 1024 * 1024)
             throw new InvalidDataException("请选择不超过 16 MiB 的图片。");
@@ -54,9 +54,9 @@ internal static class StackIcon
         using (var dc = drawing.RenderOpen())
         {
             Rect bounds = new(0, 0, Size, Size);
-            dc.PushClip(new EllipseGeometry(bounds));
+            if (round) dc.PushClip(new EllipseGeometry(bounds));
             dc.DrawImage(crop, bounds);
-            dc.Pop();
+            if (round) dc.Pop();
         }
         var bitmap = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(drawing);

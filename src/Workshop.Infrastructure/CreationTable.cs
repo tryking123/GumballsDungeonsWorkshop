@@ -43,6 +43,12 @@ internal sealed class CreationTable
         string text = Utf8.GetString(data);
         int pos = text.LastIndexOf(Marker, StringComparison.Ordinal);
         int end = pos;
+        if (key == "equip" && pos > 0)
+        {
+            int script = Math.Max(text.LastIndexOf(EquipmentGrowthRuntime.Marker, pos, StringComparison.Ordinal),
+                text.LastIndexOf(EquipmentGrowthRuntime.RankedMarker, pos, StringComparison.Ordinal));
+            if (script >= 0) end = script;
+        }
         if (key == "skill" && pos > 0)
         {
             for (int version = StackRuntime.RatesVersion; version >= 2; version--)
@@ -61,25 +67,32 @@ internal sealed class CreationTable
                 end = binding;
             }
         }
-        rows = (end < 0 ? text : text[..end]).Split(separator);
+        string body = end < 0 ? text : text[..end];
+        Saved[] records = [];
         if (pos >= 0)
         {
             if (!text.EndsWith("]]", StringComparison.Ordinal)) throw BadData();
-            Saved[] saved;
             try
             {
-                saved = JsonSerializer.Deserialize<Saved[]>(Convert.FromHexString(text[(pos + Marker.Length)..^2]))
+                records = JsonSerializer.Deserialize<Saved[]>(Convert.FromHexString(text[(pos + Marker.Length)..^2]))
                     ?? throw BadData();
             }
             catch (Exception ex) when (ex is JsonException or FormatException)
             {
                 throw new InvalidDataException("自定义作品记录损坏。", ex);
             }
+            int added = records.Count(r => r != null && Creation.IsCustomItemId(r.Id) && key != "skill");
+            if (added > 0) body = ItemCreations.RemoveRows(body, added, separator);
+        }
+        rows = body.Split(separator);
+        if (pos >= 0)
+        {
             var indices = new HashSet<int>();
-            foreach (var item in saved)
+            foreach (var item in records)
             {
                 if (item is not { Json: not null, Indices: not null, Originals: not null } ||
-                    item.Indices.Length != (key == "skill" ? 5 : 1) || item.Originals.Length != item.Indices.Length ||
+                    item.Indices.Length != (key == "skill" ? 5 : Creation.IsCustomItemId(item.Id) ? 0 : 1) ||
+                    item.Originals.Length != item.Indices.Length ||
                     !Mounted.TryAdd(item.Id, Creation.FromJson(item.Json))) throw BadData();
                 if (item.Previous is { } ids)
                 {
@@ -102,11 +115,16 @@ internal sealed class CreationTable
             "skill" => GameTables.Open(root, key, Source),
             "item" => InventoryItems.Open(root, Source),
             "property" => UsableItems.Open(root, Source),
+            "equip" => Equipment.Open(root, Source),
             _ => throw BadData()
         };
         if (!baseline.Render().AsSpan().SequenceEqual(Source)) throw BadData();
-        Carriers = (key == "skill" ? SkillCreations.Carriers(rows, baseline)
-            : ItemCreations.Carriers(key, rows, baseline)).ToDictionary(c => c.Id);
+        Carriers = key switch
+        {
+            "skill" => SkillCreations.Carriers(rows, baseline).ToDictionary(c => c.Id),
+            "item" or "property" => ItemCreations.Carriers(key, rows, baseline).ToDictionary(c => c.Id),
+            _ => []
+        };
         if (pos >= 0 && !Render(rows, Mounted, runtimeVersion).AsSpan().SequenceEqual(data)) throw BadData();
     }
 
@@ -114,7 +132,8 @@ internal sealed class CreationTable
 
     public byte[] Change(int id, Creation? content)
     {
-        if (!Carriers.ContainsKey(id)) throw BadData();
+        if (!Carriers.ContainsKey(id) && (key == "skill" || !Creation.IsCustomItemId(id) ||
+            content == null && !Mounted.ContainsKey(id))) throw BadData();
         var next = new Dictionary<int, Creation>(Mounted);
         if (content == null) next.Remove(id);
         else next[id] = content;
@@ -160,14 +179,22 @@ internal sealed class CreationTable
     {
         var output = (string[])source.Clone();
         var records = new List<Saved>();
+        var added = new List<string>();
         foreach (var (id, content) in mounts.OrderBy(pair => pair.Key))
         {
             string json = content.ToJson();
             if (content.NeedsSpecialUi)
                 throw new InvalidDataException("尚未挂载所需的特殊界面，不能应用此作品。");
-            if (content.Effects.Any(e => e.Code == "carry" && !ItemCreations.Supports(e.ItemId)))
+            if (content.Effects.Any(e => e.Code == "carry" && !ItemCreations.SupportsCarry(e.ItemId)))
                 throw new InvalidDataException("携带道具请选择自定义道具列表中支持的编号。");
+            if (key != "skill" && Creation.IsCustomItemId(id))
+            {
+                added.Add(ItemCreations.RenderNew(key, source, id, content));
+                records.Add(new(id, [], [], json));
+                continue;
+            }
             if ((key == "skill") != (content.Kind == CreationKind.Skill) ||
+                key != "skill" && content.Kind != CreationKind.Item ||
                 !Carriers.TryGetValue(id, out var target) || target.Rows.Length != content.Levels)
                 throw BadData();
             var ids = CanMerge(content) && Mounted.GetValueOrDefault(id)?.Name == content.Name
@@ -181,6 +208,7 @@ internal sealed class CreationTable
             }
         }
         string text = string.Join(separator, output);
+        if (added.Count > 0) text = ItemCreations.AppendRows(text, separator, added);
         assignments ??= Bindings;
         if (key == "skill")
         {
@@ -197,6 +225,9 @@ internal sealed class CreationTable
                 throw new InvalidDataException("同一个个人编号不能合并到多个全局技能。");
             text += StackRuntime.RenderMerged(root, rules, version, assignments.Count > 0, merged);
         }
+        if (key == "equip")
+            text += EquipmentGrowthRuntime.Render(root, mounts.Select(pair =>
+                (pair.Key, pair.Value.Equipment!.KillHealth, pair.Value.Equipment!.BossHealth, pair.Value.Equipment!.GrowthRank)));
         if (records.Count > 0 || assignments.Count > 0)
             text += Marker + Convert.ToHexString(JsonSerializer.SerializeToUtf8Bytes(records)) + "]]";
         if (Utf8.GetByteCount(text) > MaxBytes) throw new InvalidDataException("配置过大，请缩短说明或减少作品。");
@@ -218,10 +249,13 @@ internal sealed class CreationTable
             if (stack.Cast != null) extra += $"\n释放特效  {stack.Cast}";
             if (stack.Hit != null) extra += $"\n命中特效  {stack.Hit}";
         }
-        return $"{content.Name} · {level} 级\n说明  {content.Display(level)}{extra}\n配置效果\n{content.EffectsAt(level)}";
+        string type = content.Equipment is { } gear ? EquipmentDesign.SlotName(gear.Slot) : $"{level} 级";
+        return $"{content.Name} · {type}\n说明  {content.Display(level)}{extra}\n配置效果\n{content.EffectsAt(level)}";
     }
 
-    public string Describe(int id) => string.Join("\n\n", Carriers[id].Rows.Select((row, index) =>
+    public string Describe(int id) => Creation.IsCustomItemId(id) && key != "skill"
+        ? Mounted.TryGetValue(id, out var added) ? Details(added, 1) : "未登记此编号。"
+        : string.Join("\n\n", Carriers[id].Rows.Select((row, index) =>
     {
         if (Mounted.TryGetValue(id, out var content)) return Details(content, index + 1);
         var entry = baseline.Entries[row - 1];
@@ -233,9 +267,16 @@ internal sealed class CreationTable
     /// <summary>普通编辑器仍能修改其他行。已挂载的行集中在创作窗口编辑，避免修改隐藏的底表。</summary>
     public EditTable Editable()
     {
-        var entries = baseline.Entries.ToArray();
-        foreach (var (id, content) in Mounted)
+        var entries = baseline.Entries.ToList();
+        foreach (var (id, content) in Mounted.OrderBy(pair => pair.Key))
         {
+            if (key != "skill" && Creation.IsCustomItemId(id))
+            {
+                string detail = Details(content, 1);
+                entries.Add(new($"{content.Name}  ·  {id}", "请在自定义窗口编辑或卸载。\n" + detail, [])
+                { MountedDetails = detail + "\n" + content.WithoutIcon().ToJson() });
+                continue;
+            }
             for (int level = 1; level <= content.Levels; level++)
             {
                 int i = Carriers[id].Rows[level - 1] - 1;

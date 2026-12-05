@@ -122,6 +122,30 @@
            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </DockPanel>
           <TextBlock x:Name="RoleScope" TextWrapping="Wrap" Visibility="Collapsed" Foreground="#11766A" Margin="0,0,0,9"/>
+          <Border x:Name="BattleItemsPanel" Visibility="Collapsed" Background="#F0F7F5" CornerRadius="6"
+                  Margin="0,0,0,12" Padding="12,10">
+           <StackPanel>
+            <DockPanel Margin="0,0,0,5">
+             <Button DockPanel.Dock="Right" x:Name="AddBattleItemButton" Content="＋ 添加道具" Click="AddBattleItem"
+                     Padding="10,5" Margin="8,0,0,0" Background="#11766A" Foreground="White"/>
+             <Button DockPanel.Dock="Right" Content="还原" Click="ResetBattleItems" Padding="10,5" ToolTip="还原当前冈布奥的出战携带草稿"/>
+             <TextBlock Text="出战携带道具" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </DockPanel>
+            <TextBlock Text="出战附加效果在此冈布奥领队新开迷宫时发放，可与天赋携带叠加。" TextWrapping="Wrap" Foreground="#385762"/>
+            <ItemsControl x:Name="BattleItemList" Margin="0,4,0,0">
+             <ItemsControl.ItemTemplate><DataTemplate>
+              <DockPanel Margin="0,6,0,0">
+               <Button DockPanel.Dock="Right" Content="移除" Click="RemoveBattleItem" Padding="10,5" Margin="8,0,0,0"/>
+               <TextBox DockPanel.Dock="Right" Width="52" Padding="7,5" MaxLength="2" VerticalContentAlignment="Center"
+                        Text="{Binding Amount.Value, UpdateSourceTrigger=PropertyChanged}"
+                        ToolTip="{Binding Amount.Hint}" AutomationProperties.Name="携带数量"/>
+               <TextBlock DockPanel.Dock="Right" Text="数量" Foreground="#385762" Margin="12,0,6,0" VerticalAlignment="Center"/>
+               <ContentControl Content="{Binding Item}" ContentTemplate="{StaticResource ChoiceInput}"/>
+              </DockPanel>
+             </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+           </StackPanel>
+          </Border>
           <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                      MaxHeight="46" Foreground="#385762" Margin="0,0,0,8" ToolTipService.ShowDuration="60000">
            <TextBlock.ToolTip>
@@ -311,12 +335,19 @@
      </DockPanel>
      <TextBlock x:Name="LibraryHint" TextWrapping="Wrap" Foreground="#54707A" Margin="0,7,0,0"/>
     </StackPanel>
+    <StackPanel DockPanel.Dock="Top" x:Name="ItemFilters" Visibility="Collapsed" Margin="0,12,0,0">
+     <DockPanel LastChildFill="False">
+      <RadioButton x:Name="AllItems" Content="全部选项" GroupName="items" VerticalAlignment="Center" Checked="FilterOptions"/>
+      <RadioButton x:Name="NativeItems" Content="游戏选项" GroupName="items" VerticalAlignment="Center" Margin="18,0" Checked="FilterOptions"/>
+      <RadioButton x:Name="CustomItems" Content="自定义道具与装备" GroupName="items" VerticalAlignment="Center" Checked="FilterOptions"/>
+     </DockPanel>
+    </StackPanel>
     <TextBox DockPanel.Dock="Top" x:Name="OptionQuery" Padding="10,6" Margin="0,12" TextChanged="FilterOptions" AutomationProperties.Name="搜索选项"/>
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
      <Button Content="取消" Click="Back"/>
      <Button x:Name="ChooseOption" Content="选用" Click="Choose" Margin="8,0,0,0" Background="#11766A" Foreground="White"/>
     </StackPanel>
-    <Border DockPanel.Dock="Right" Visibility="{Binding Visibility, ElementName=SkillFilters}" Margin="12,0,0,0"
+    <Border x:Name="OptionDetails" DockPanel.Dock="Right" Visibility="Collapsed" Margin="12,0,0,0"
             CornerRadius="9" Width="332" Background="White" Padding="15">
      <ScrollViewer x:Name="OptionDetailScroll" VerticalScrollBarVisibility="Auto">
       <StackPanel>

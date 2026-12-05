@@ -19,6 +19,7 @@ public partial class EditorWindow : Window
     private EditSession? session;
     private IReadOnlyList<EditEntry> visibleEntries = [];
     private EditField? picking;
+    private IReadOnlyDictionary<string, Creation> itemDrafts = new Dictionary<string, Creation>();
     private PendingEdit? pending;
 
     public EditorWindow(string root, string initial)
@@ -84,6 +85,7 @@ public partial class EditorWindow : Window
     {
         if (Sources.SelectedItem is not Source next || active == next) return;
         if (!CanDiscard()) { Sources.SelectedItem = active; return; }
+        Back(sender, e);
         active = next;
         await Run("正在读取…", () => LoadFile());
     }
@@ -91,6 +93,7 @@ public partial class EditorWindow : Window
     private async void Reload(object sender, RoutedEventArgs e)
     {
         if (!CanDiscard()) return;
+        Back(sender, e);
         if (active?.Key == "")
         {
             active = null;
@@ -133,17 +136,22 @@ public partial class EditorWindow : Window
         }
         else
         {
-            var entries = current.Table!.Entries;
-            visibleEntries = active.Scope switch
-            {
-                View.Bosses => entries.Where(e => e.IsBoss).ToArray(),
-                View.Monsters => entries.Where(e => !e.IsBoss).ToArray(),
-                _ => entries
-            };
             TableCard.Visibility = Visibility.Visible;
-            ShowMatches(previous);
+            ShowEntries(current, previous);
         }
         Status.Text = "构建 25202915  ·  写入前请退出游戏和 Steam。配置效果需在游戏中确认。";
+    }
+
+    private void ShowEntries(EditSession current, string? previous)
+    {
+        var entries = current.Table!.Entries;
+        visibleEntries = active!.Scope switch
+        {
+            View.Bosses => entries.Where(e => e.IsBoss).ToArray(),
+            View.Monsters => entries.Where(e => !e.IsBoss).ToArray(),
+            _ => entries
+        };
+        ShowMatches(previous);
     }
 
     private void RefreshBackups()
@@ -177,6 +185,7 @@ public partial class EditorWindow : Window
                 ? Visibility.Visible : Visibility.Collapsed;
         if (FieldGroups == null) return;
         UpdateRoleScope();
+        UpdateBattleItems();
         var previous = FieldGroups.SelectedItem as string;
         var groups = (Entries.SelectedItem as EditEntry)?.Fields.Select(f => f.Group)
             .Where(g => g.Length != 0).Distinct().ToList() ?? [];
@@ -297,6 +306,7 @@ public partial class EditorWindow : Window
     }
 
     private bool PickingSkill => active?.Key == "pet" && picking?.Label == "专属技能";
+    private bool PickingItem => picking?.ItemOptions != null;
     private string SlashLocation(bool installed) => installed && session!.NeedsRuntimeUpgrade
         ? "该版本的连斩可能延迟显示击杀结果。请在“自定义技能与道具”中点“预览修复旧版技能”。"
         : "连斩入口  ·  迷宫右上角或魔法书 → 特殊";
@@ -319,19 +329,82 @@ public partial class EditorWindow : Window
             + "需由该冈布奥出战或加入灵魂链接。" + (session.SkillIcons(field.Value).Active.Length > 0 ? "\n" + SlashLocation(!field.Changed) : "");
     }
 
-    private void Pick(object sender, RoutedEventArgs e)
+    private IReadOnlyList<BattleItemSlot> CurrentBattleItems =>
+        active?.Key == "pet" && Entries.SelectedItem is EditEntry role ? role.BattleItems : [];
+
+    private bool IsBattleItem(EditField? field) => CurrentBattleItems.Any(slot => ReferenceEquals(slot.Item, field));
+
+    private static bool CanAddBattleItem(BattleItemSlot slot) =>
+        slot.Item.Value == BattleItemSlot.Empty && slot.Item.Options is { Count: > 1 };
+
+    private void UpdateBattleItems()
     {
-        picking = (EditField)((Button)sender).DataContext;
-        PickTitle.Text = PickingSkill && Entries.SelectedItem is EditEntry owner
-            ? owner.Title + "  ·  选择专属技能" : picking.Label + "  ·  按名称或编号筛选";
+        if (BattleItemsPanel == null) return;
+        var slots = CurrentBattleItems;
+        var selected = slots.Where(slot => slot.Item.Value != BattleItemSlot.Empty).ToArray();
+        BattleItemsPanel.Visibility = slots.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        BattleItemList.ItemsSource = selected;
+        AddBattleItemButton.IsEnabled = slots.Any(CanAddBattleItem);
+    }
+
+    private void AddBattleItem(object sender, RoutedEventArgs e)
+    {
+        if (CurrentBattleItems.FirstOrDefault(CanAddBattleItem) is { } slot)
+            OpenPicker(slot.Item);
+    }
+
+    private void RemoveBattleItem(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).DataContext is not BattleItemSlot slot) return;
+        slot.Item.Value = BattleItemSlot.Empty;
+        UpdateBattleItems();
+    }
+
+    private void ResetBattleItems(object sender, RoutedEventArgs e)
+    {
+        foreach (var slot in CurrentBattleItems)
+        {
+            slot.Item.Value = slot.Item.Original;
+            slot.Amount.Value = slot.Amount.Original;
+        }
+        UpdateBattleItems();
+    }
+
+    private void Pick(object sender, RoutedEventArgs e) => OpenPicker((EditField)((Button)sender).DataContext);
+
+    private void OpenPicker(EditField field)
+    {
+        picking = field;
+        var owner = Entries.SelectedItem as EditEntry;
+        if (owner != null && PickingSkill) PickTitle.Text = owner.Title + "  ·  选择专属技能";
+        else if (owner != null && IsBattleItem(field)) PickTitle.Text = owner.Title + "  ·  选择出战携带道具";
+        else PickTitle.Text = picking.Label + "  ·  按名称或编号筛选";
         SkillFilters.Visibility = PickingSkill ? Visibility.Visible : Visibility.Collapsed;
+        ItemFilters.Visibility = PickingItem ? Visibility.Visible : Visibility.Collapsed;
+        OptionDetails.Visibility = PickingSkill || PickingItem ? Visibility.Visible : Visibility.Collapsed;
         if (PickingSkill)
         {
             try { RefreshLibrary(); }
             catch (Exception ex) { LibraryHint.Text = "未能刷新个人技能库。 " + ex.Message; }
             (session!.CustomSkills.Contains(picking.Value) ? CustomSkills : AllSkills).IsChecked = true;
         }
-        PickHint.Visibility = picking.OptionHints is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        if (PickingItem)
+        {
+            try
+            {
+                var installed = picking.Options!.Select(o => picking.ItemOptions!.GetValueOrDefault(o)?.Work?.ToJson())
+                    .ToHashSet(StringComparer.Ordinal);
+                itemDrafts = ItemLibrary.Read().Where(work => !installed.Contains(work.ToJson()))
+                    .ToDictionary(work => ItemLibrary.Label(work) + " · 待挂载", StringComparer.Ordinal);
+            }
+            catch (Exception ex)
+            {
+                itemDrafts = new Dictionary<string, Creation>();
+                Status.Text = "未能读取个人道具与装备。 " + ex.Message;
+            }
+            (IsCustomItem(picking.Value) ? CustomItems : AllItems).IsChecked = true;
+        }
+        PickHint.Visibility = PickingItem || picking.OptionHints is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         Editor.Visibility = Visibility.Collapsed;
         Picker.Visibility = Visibility.Visible;
         OptionQuery.Clear();
@@ -356,9 +429,20 @@ public partial class EditorWindow : Window
     {
         if (picking == null) return;
         string search = OptionQuery.Text.Trim();
-        var list = picking.Options!.Where(o => o.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+        var choices = PickingItem ? picking.Options!.Concat(itemDrafts.Keys) : picking.Options!;
+        if (IsBattleItem(picking))
+        {
+            var carried = CurrentBattleItems.Where(slot => slot.Item != picking)
+                .Select(slot => slot.Item.ItemOptions?.GetValueOrDefault(slot.Item.Value)?.Id).ToHashSet();
+            choices = choices.Where(option => option != BattleItemSlot.Empty &&
+                (picking.ItemOptions?.GetValueOrDefault(option) is not { } item || !carried.Contains(item.Id)));
+        }
+        var matches = choices.Where(o => o.Contains(search, StringComparison.OrdinalIgnoreCase) &&
             (!PickingSkill || AllSkills.IsChecked == true ||
-                session!.CustomSkills.Contains(o) == (CustomSkills.IsChecked == true))).ToArray();
+                session!.CustomSkills.Contains(o) == (CustomSkills.IsChecked == true)) &&
+            (!PickingItem || AllItems.IsChecked == true || IsCustomItem(o) == (CustomItems.IsChecked == true)));
+        if (PickingItem) matches = matches.OrderByDescending(IsCustomItem);
+        var list = matches.ToArray();
         Options.ItemsSource = list;
         Options.SelectedItem = previous != null && list.Contains(previous) ? previous : list.FirstOrDefault();
         if (Options.SelectedItem != null) Options.ScrollIntoView(Options.SelectedItem);
@@ -366,12 +450,23 @@ public partial class EditorWindow : Window
         if (PickingSkill) Status.Text = $"找到 {list.Length} 项。按名称或编号搜索，选中后可查看说明。";
     }
 
+    private bool IsCustomItem(string option) =>
+        itemDrafts.ContainsKey(option) || picking?.ItemOptions?.GetValueOrDefault(option) is { } item &&
+        (item.Work != null || Creation.IsCustomItemId(item.Id));
+
     private void OptionChanged(object sender, SelectionChangedEventArgs e) => UpdateDetail();
 
     private void UpdateDetail()
     {
         ChooseOption.IsEnabled = Options.SelectedItem is string;
+        ChooseOption.Content = "选用";
+        if (PickingItem)
+        {
+            UpdateItemDetail(Options.SelectedItem as string);
+            return;
+        }
         if (!PickingSkill) return;
+        PassiveIcon.ToolTip = "专属技能图标";
         OptionDetailScroll.ScrollToTop();
         if (Options.SelectedItem is not string selected)
         {
@@ -401,6 +496,31 @@ public partial class EditorWindow : Window
         OptionDetail.Text = picking.OptionHints?.GetValueOrDefault(selected) ?? "暂无描述。";
     }
 
+    private void UpdateItemDetail(string? selected)
+    {
+        OptionDetailScroll.ScrollToTop();
+        Assignment.Visibility = ActiveIcon.Visibility = Visibility.Collapsed;
+        var draft = selected == null ? null : itemDrafts.GetValueOrDefault(selected);
+        var installed = selected == null ? null : picking!.ItemOptions!.GetValueOrDefault(selected)?.Work;
+        var work = draft ?? installed;
+        PassiveIcon.Source = StackIcon.Preview(work?.Equipment?.Icon ?? "");
+        PassiveIcon.Visibility = PassiveIcon.Source == null ? Visibility.Collapsed : Visibility.Visible;
+        PassiveIcon.ToolTip = "装备图标";
+        if (draft != null) ChooseOption.Content = "预览挂载";
+        if (selected == null) OptionKind.Text = "没有匹配的选项";
+        else if (work == null) OptionKind.Text = IsCustomItem(selected) ? "自定义物品  ·  未安装" : "游戏选项";
+        else
+        {
+            string kind = work.Kind == CreationKind.Equipment ? "自定义装备" : "自定义道具";
+            OptionKind.Text = kind + (draft == null ? "  ·  已挂载" : "  ·  待挂载");
+        }
+        if (selected != null && selected == picking!.Value)
+            OptionKind.Text += picking.Changed ? "  ·  当前草稿" : "  ·  当前已选";
+        OptionDetail.Text = selected == null ? "" :
+            draft != null ? draft.Display(1) + "\n" + draft.EffectsAt(1) :
+            picking!.OptionHints?.GetValueOrDefault(selected) ?? "";
+    }
+
     private void CreateSkill(object sender, RoutedEventArgs e)
     {
         if (!PickingSkill) return;
@@ -426,6 +546,7 @@ public partial class EditorWindow : Window
         string? hint = owner.DataContext switch
         {
             EditField field => field.SelectedHint,
+            string option when PickingItem && itemDrafts.TryGetValue(option, out var draft) => draft.Display(1),
             string option => picking?.OptionHints?.GetValueOrDefault(option),
             _ => null
         };
@@ -433,24 +554,120 @@ public partial class EditorWindow : Window
         owner.ToolTip = new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, MaxWidth = 400, Margin = new Thickness(6) };
     }
 
-    private void Choose(object sender, RoutedEventArgs e)
+    private async void Choose(object sender, RoutedEventArgs e)
     {
-        if (Options.SelectedItem is string selected) ChooseValue(selected);
+        if (Options.SelectedItem is not string selected) return;
+        if (PickingItem && itemDrafts.TryGetValue(selected, out var work))
+        {
+            await InstallItem(work);
+            return;
+        }
+        ChooseValue(selected);
+    }
+
+    private Task InstallItem(Creation work)
+    {
+        if (Entries.SelectedItem is not EditEntry entry || picking == null) return Task.CompletedTask;
+        var field = picking;
+        var old = session!;
+        var dialog = new CreationWindow(root, initial: work) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.InstalledItemId is not int id) return Task.CompletedTask;
+        return Run("正在刷新挂载选项…", async () =>
+        {
+            var current = await Task.Run(() => new EditSession(root, active!.Key));
+            if (current.ParseError != null) throw new InvalidOperationException(current.ParseError);
+            if (old.Fingerprint != current.Fingerprint)
+                throw new InvalidOperationException("作品已挂载，当前编辑表也在外部发生变化。可先核对现有草稿，再重新读取。");
+            var original = old.Table!.Entries;
+            var updated = current.Table!.Entries;
+            if (original.Count != updated.Count)
+                throw new InvalidOperationException("编辑条目不匹配，原草稿仍保留。");
+            EditEntry? currentEntry = null;
+            EditField? currentField = null;
+            foreach (var (before, after) in original.Zip(updated))
+            {
+                if (before.Changed || ReferenceEquals(before, entry))
+                {
+                    var oldFields = before.AllFields.ToArray();
+                    var newFields = after.AllFields.ToArray();
+                    if (before.Title != after.Title || oldFields.Length != newFields.Length)
+                        throw new InvalidOperationException("编辑字段不匹配，原草稿仍保留。");
+                    foreach (var (a, b) in oldFields.Zip(newFields))
+                    {
+                        if (a.Label != b.Label)
+                            throw new InvalidOperationException("编辑字段不匹配，原草稿仍保留。");
+                        if (a.Changed) b.Value = UpdatedOption(a, b);
+                        if (ReferenceEquals(a, field)) currentField = b;
+                    }
+                    if (before.SkillText is { Changed: true } skillText) after.SkillText!.CopyFrom(skillText);
+                }
+                if (ReferenceEquals(before, entry)) currentEntry = after;
+            }
+            if (currentField == null || currentEntry == null)
+                throw new InvalidOperationException("作品已挂载，找不到原编辑字段。重新读取后即可选择。");
+            session = current;
+            ShowEntries(current, currentEntry.Title);
+            if (!Entries.Items.Contains(currentEntry))
+            {
+                Search.Clear();
+                Entries.SelectedItem = currentEntry;
+            }
+            var choices = currentField.Options!.Where(option =>
+                currentField.ItemOptions?.GetValueOrDefault(option)?.Id == id).ToArray();
+            if (choices.Length == 1)
+            {
+                picking = currentField;
+                ChooseValue(choices[0]);
+            }
+            else
+            {
+                OpenPicker(currentField);
+                CustomItems.IsChecked = true;
+                OptionQuery.Text = id.ToString();
+            }
+            Status.Text = choices.Length switch
+            {
+                0 => "作品已挂载，当前字段没有可用的引用选项。",
+                1 => "已选用自定义道具或装备。请预览编辑表改动并确认写入。",
+                _ => "作品已挂载。请选择要用的技能效果。"
+            };
+        });
+
+        static string UpdatedOption(EditField before, EditField after)
+        {
+            if (before.ItemOptions?.GetValueOrDefault(before.Value) is not { } reference) return before.Value;
+            return after.Options!.FirstOrDefault(option =>
+                after.ItemOptions?.GetValueOrDefault(option) is { } candidate &&
+                candidate.Id == reference.Id && candidate.Action == reference.Action)
+                ?? throw new InvalidOperationException("原草稿中的道具或装备已不可选。原草稿仍保留。");
+        }
     }
 
     private void ChooseValue(string selected)
     {
         bool custom = PickingSkill && session!.CustomSkills.Contains(selected);
+        bool customItem = PickingItem && IsCustomItem(selected);
+        var battle = CurrentBattleItems.FirstOrDefault(slot => ReferenceEquals(slot.Item, picking));
+        bool adding = battle?.Item.Value == BattleItemSlot.Empty;
         picking!.Value = selected;
         if (PickingSkill) UpdateRoleScope();
+        if (battle != null)
+        {
+            if (adding) battle.Amount.Value = "1";
+            UpdateBattleItems();
+        }
         Back(this, new());
-        if (custom) Status.Text = "已选用自定义专属技能。写入前核对角色和文件，重启游戏后在迷宫中查看效果。";
+        if (battle != null) Status.Text = "已更新当前冈布奥的出战携带草稿。请在预览中核对。";
+        else if (custom) Status.Text = "已选用自定义专属技能。写入前核对角色和文件，重启游戏后在迷宫中查看效果。";
+        else if (customItem) Status.Text = "已选用自定义道具或装备。请预览编辑表改动并确认写入。";
     }
 
     private void Back(object sender, RoutedEventArgs e)
     {
         pending = null;
         picking = null;
+        itemDrafts = new Dictionary<string, Creation>();
         Options.ItemsSource = null;
         Picker.Visibility = Review.Visibility = Visibility.Collapsed;
         Editor.Visibility = Visibility.Visible;

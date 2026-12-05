@@ -64,7 +64,7 @@ public sealed class EditSession
         }
         var result = key switch
         {
-            "skill" or "item" or "property" when CreationTable.HasMounts(data) =>
+            "skill" or "item" or "property" or "equip" when CreationTable.HasMounts(data) =>
                 new CreationTable(root, key, data).Editable(),
             "item" => InventoryItems.Open(root, data),
             "property" => UsableItems.Open(root, data),
@@ -92,6 +92,26 @@ public sealed class EditSession
         var mapped = skillBytes == null ? null : new PetSkillPicker(root, skillBytes);
         var next = Parse(updated, mapped);
         var summary = new StringBuilder();
+        var contentChecks = new Dictionary<string, byte[]>();
+        bool itemTable = key is "item" or "property" or "equip";
+        foreach (int id in CustomItemReferences.InTable(key, updated).Except(CustomItemReferences.InTable(key, original)))
+            CreationSession.CheckCarry(root, id, summary, contentChecks, key == "monster" ? "地图掉落" : "技能引用");
+        if (key == "pet" && !same)
+        {
+            var previous = Table == null ? [] : RoleBattleItems.Read(root, Encoding.UTF8.GetString(original)).Bindings;
+            var incoming = RoleBattleItems.Read(root, Encoding.UTF8.GetString(updated)).Bindings;
+            var changedRoles = previous.Keys.Union(incoming.Keys).Where(id =>
+                !(previous.GetValueOrDefault(id) ?? []).SequenceEqual(incoming.GetValueOrDefault(id) ?? [])).ToArray();
+            if (changedRoles.Length > 0)
+            {
+                summary.AppendLine("出战携带按冈布奥编号生效。该角色领队新开迷宫时，额外发放所选道具。天赋与专属技能照常结算。");
+                var grants = changedRoles.SelectMany(role => (incoming.GetValueOrDefault(role) ?? [])
+                    .Except(previous.GetValueOrDefault(role) ?? [])).Select(item => item.ItemId).Distinct().ToArray();
+                if (grants.Length > 0) contentChecks.Add("item", new LocalFiles(root, "item").Read());
+                foreach (int id in grants.Where(Creation.IsCustomItemId))
+                    CreationSession.CheckCarry(root, id, summary, contentChecks, "出战携带引用");
+            }
+        }
         if (key == "suit")
         {
             if (EquipmentSetTriggers.HasRules(updated))
@@ -100,9 +120,18 @@ public sealed class EditSession
                 summary.AppendLine("将移除工坊套装计数逻辑，全部套装恢复游戏原有触发条件。\n");
         }
         if (backup != null) summary.AppendLine($"恢复来源  {backup.Display}\n{backup.Path}\n");
-        if (backup != null && key is "item" or "property" &&
+        if (backup != null && itemTable &&
             (CreationTable.HasMounts(original) || CreationTable.HasMounts(updated)))
-            summary.AppendLine("单表恢复可能使自定义道具的文案与效果不一致。请在创作窗口重新挂载或卸载该道具，或同步恢复另一张表后再启动游戏。\n");
+        {
+            summary.AppendLine("单表恢复可能使自定义物品的文案与效果不一致。请同步恢复另一张表，或在创作窗口重新挂载或卸载后再启动游戏。\n");
+            if (Table != null && CreationTable.HasMounts(original))
+            {
+                var incoming = CreationTable.HasMounts(updated) ? new CreationTable(root, key, updated).Mounted.Keys.ToHashSet() : [];
+                var outgoing = new CreationTable(root, key, original).Mounted.Keys;
+                foreach (int id in outgoing.Where(Creation.IsCustomItemId).Except(incoming))
+                    CustomItemReferences.RequireUnused(root, id, contentChecks);
+            }
+        }
         if (!same) summary.AppendLine($"{Files.Target}\n当前文件  {Fingerprint}\n写入内容  {Describe(updated)}\n");
         if (backup != null && key == "pet")
             summary.AppendLine("恢复角色表不移除技能表里的自定义绑定。需要取消绑定时请在专属技能中选回游戏技能。");
@@ -124,6 +153,8 @@ public sealed class EditSession
             summary.AppendLine(Files.HistoryNotice());
         }
         else if (Table == null) summary.AppendLine("当前内容无法解析，将整表恢复为所选备份。");
+        else if (backup != null && itemTable && Table.Entries.Count != next!.Entries.Count)
+            summary.AppendLine($"整表恢复将调整条目数量  {Table.Entries.Count:N0}  →  {next.Entries.Count:N0}。");
         else
         {
             int count = 0;
@@ -156,7 +187,7 @@ public sealed class EditSession
         if (skills != null && backup == null)
         {
             var changes = new List<CreationSession.Change>();
-            var checks = new Dictionary<string, byte[]>();
+            var checks = contentChecks;
             if (binding)
             {
                 var file = new LocalFiles(root, "skill");
@@ -179,12 +210,18 @@ public sealed class EditSession
             else changes.Add(new(key, Files, original, updated));
             return new(summary.ToString(), () => CreationSession.Apply(root, changes, checks));
         }
-        return new(summary.ToString(), () => Files.Apply(original, updated, data => Parse(data), backup));
+        string Write() => Files.Apply(original, updated, data => Parse(data), backup);
+        if (!itemTable && key is not ("skill" or "monster" or "pet")) return new(summary.ToString(), Write);
+        return new(summary.ToString(), () => CreationSession.WriteContent(root, () =>
+        {
+            CreationSession.RequireDependencies(root, contentChecks);
+            return Write();
+        }));
     }
 
     private static Dictionary<string, string> Values(EditEntry entry)
     {
-        var values = entry.Fields.Where(f => f.OriginallyVisible && !f.Label.StartsWith("新增", StringComparison.Ordinal))
+        var values = entry.AllFields.Where(f => f.OriginallyVisible && !f.Label.StartsWith("新增", StringComparison.Ordinal))
             .ToDictionary(f => f.Label, f => f.Original);
         if (entry.MountedDetails != null) values.Add("自定义作品", entry.MountedDetails);
         if (entry.SkillText is { } text)

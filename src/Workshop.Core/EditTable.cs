@@ -3,6 +3,15 @@ using System.Globalization;
 
 namespace Workshop.Core;
 
+/// <summary>指向物品表编号的选项。技能效果通过动作区分引用同一道具的多个选项。</summary>
+public sealed record ItemOption(int Id, string Action = "", Creation? Work = null);
+
+/// <summary>由所选出战冈布奥提供的一组迷宫初始道具。</summary>
+public sealed record BattleItemSlot(EditField Item, EditField Amount)
+{
+    public const string Empty = "不携带";
+}
+
 /// <summary>一个选项或受范围限制的数字字段。草稿始终使用玩家看到的数值。</summary>
 public sealed class EditField(string label, string original, IReadOnlyList<string>? options = null,
     int min = 0, int max = 999999, bool allowDecimal = false, int decimalPlaces = 2) : INotifyPropertyChanged
@@ -10,6 +19,7 @@ public sealed class EditField(string label, string original, IReadOnlyList<strin
     public string Label => label;
     public bool InlineChoice { get; init; }
     public IReadOnlyDictionary<string, string>? OptionHints { get; init; }
+    public IReadOnlyDictionary<string, ItemOption>? ItemOptions { get; init; }
     public string? SelectedHint => OptionHints?.GetValueOrDefault(Value);
     public string Group { get; set; } = "";
     /// <summary>可在技能文案中引用的效果槽编号，从 1 开始。其他字段为 0。</summary>
@@ -119,6 +129,9 @@ public sealed class EditField(string label, string original, IReadOnlyList<strin
 
 public sealed record EditEntry(string Title, string Description, IReadOnlyList<EditField> Fields)
 {
+    public IReadOnlyList<BattleItemSlot> BattleItems { get; init; } = [];
+    public IEnumerable<EditField> AllFields => BattleItems.Count == 0 ? Fields
+        : Fields.Concat(BattleItems.SelectMany(slot => new[] { slot.Item, slot.Amount }));
     public string? MountedDetails { get; init; }
     public string? LevelGroup { get; init; }
     public SkillText? SkillText { get; init; }
@@ -126,13 +139,13 @@ public sealed record EditEntry(string Title, string Description, IReadOnlyList<E
     public SkillText? PreviewText => SkillText ?? (Fields.Any(f => f.NumericSlot > 0)
         ? field ??= new SkillText("", Fields) : null);
     public string Summary { get; init; } = "";
-    public bool Changed => SkillText?.Changed == true || Fields.Any(f => f.Changed);
+    public bool Changed => SkillText?.Changed == true || AllFields.Any(f => f.Changed);
     public bool IsBoss { get; init; }
     public bool Matches(string query) => Title.Contains(query, StringComparison.OrdinalIgnoreCase)
         || Description.Contains(query, StringComparison.OrdinalIgnoreCase)
         || Summary.Contains(query, StringComparison.OrdinalIgnoreCase)
         || SkillText?.Preview.Contains(query, StringComparison.OrdinalIgnoreCase) == true
-        || Fields.Any(f => f.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || AllFields.Any(f => f.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
             || f.Options != null && f.Value.Contains(query, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -172,7 +185,7 @@ public sealed class EditTable(IReadOnlyList<EditEntry> entries, Func<byte[]> ren
     public byte[] Render()
     {
         foreach (var e in entries)
-            foreach (var f in e.Fields)
+            foreach (var f in e.AllFields)
                 if (f.Changed && !f.IsValid)
                     throw new InvalidDataException($"{e.Title} · {f.Label} 请填写有效值（{f.Hint}）。");
         return render();

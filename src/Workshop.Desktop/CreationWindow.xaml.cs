@@ -40,7 +40,13 @@ public partial class CreationWindow : Window
     }
 
     private const string FileFilter = "工坊作品 (*.json)|*.json";
+    private sealed record PickerOption(CreationTarget? Target, Creation? Draft = null)
+    {
+        public string Label { get; } = Target?.Label ?? $"{ItemLibrary.Label(Draft!)} · 待安装";
+    }
+
     private readonly string root;
+    private readonly Creation? initial;
     private readonly List<EffectRow> rows = [];
     private CreationKind kind;
     private string? path;
@@ -50,17 +56,22 @@ public partial class CreationWindow : Window
     private CreationTarget? target;
     private CreationSession? session;
     private CreationSession? choices;
+    private IReadOnlyList<PickerOption> choiceTargets = [];
     private EffectRow? itemRow;
     private PendingEdit? pending;
+    private int? pendingInstallId;
     private bool? needsUpgrade;
     private bool upgrading;
     internal bool ForSkillPicker { get; init; }
     internal Creation? SelectedSkill { get; private set; }
+    internal int? InstalledItemId { get; private set; }
 
-    public CreationWindow(string root)
+    public CreationWindow(string root, Creation? initial = null)
     {
         this.root = root;
+        this.initial = initial;
         InitializeComponent();
+        GearSlot.ItemsSource = Enum.GetValues<EquipmentSlot>().ToDictionary(slot => slot, EquipmentDesign.SlotName);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
     }
@@ -71,11 +82,16 @@ public partial class CreationWindow : Window
         if (ForSkillPicker)
         {
             Title = "新建专属技能 · 不思议迷宫工坊";
-            ItemButton.Visibility = MountCard.Visibility = Visibility.Collapsed;
+            ItemButton.Visibility = EquipmentButton.Visibility = HeartsteelButton.Visibility = MountCard.Visibility = Visibility.Collapsed;
             AddToLibrary.Content = "加入技能库并选用";
         }
-        ShowDraft(Creation.New(CreationKind.Skill));
+        ShowDraft(initial ?? Creation.New(CreationKind.Skill));
         if (ForSkillPicker || root.Length == 0) return;
+        if (initial?.Kind is CreationKind.Item or CreationKind.Equipment)
+        {
+            await PreviewInstall();
+            return;
+        }
         try
         {
             bool old = await Task.Run(() => new CreationSession(root, CreationKind.Skill).NeedsRuntimeUpgrade);
@@ -111,19 +127,30 @@ public partial class CreationWindow : Window
         ShowUpgradeNotice(needsUpgrade);
         path = file;
         bool skill = kind == CreationKind.Skill;
-        KindTitle.Text = skill ? "自定义专属技能" : "自定义迷宫道具";
+        bool equipment = kind == CreationKind.Equipment;
+        KindTitle.Text = skill ? "自定义专属技能" : equipment ? "自定义迷宫装备" : "自定义迷宫道具";
         SourceName.Text = file ?? (mounted ? "来自已挂载作品" : "新草稿");
         SourceName.ToolTip = file;
-        AmountLabel.Text = skill ? "1 级数值" : "每次数值";
+        AmountLabel.Text = skill ? "1 级数值" : equipment ? "基础数值" : "每次数值";
         NoticeHeading.Text = skill ? "入场附加说明" : "使用成功提示";
         NoticeHint.Text = skill ? "选填，需携带道具效果。使用原生入场说明，不单独弹窗。" : "选填，沿用游戏的提示界面。";
+        MountHeading.Text = skill ? "全局技能挂载" : "安装到游戏";
+        InstallItem.Visibility = skill ? Visibility.Collapsed : Visibility.Visible;
+        Pick.Content = skill ? "选择挂载目标…" : equipment ? "选择已安装装备…" : "选择已安装物品或替换目标…";
         Impact.Text = skill
             ? "替换此编号的 1–5 级。角色单独绑定的技能优先。只给某个冈布奥装备时，请加入技能库，再在该角色的专属技能中选用。"
-            : "替换同编号道具，影响所有角色。可在自定义技能中选它作为入场携带道具。沿用原编号和图标，展示与结算需在游戏中核对。";
+            : "新增物品会分配独立编号。写入后可在支持的入场携带和掉落页面按名称选用。";
         Level.Visibility = GrowthLabel.Visibility = skill ? Visibility.Visible : Visibility.Collapsed;
         Level.ItemsSource = Enumerable.Range(1, draft.Levels).Select(n => $"{n} 级");
         Level.SelectedIndex = 0;
         ShowStack(draft.Stack);
+        EquipmentFields.Visibility = equipment ? Visibility.Visible : Visibility.Collapsed;
+        if (equipment) OrdinaryOptions.Visibility = Visibility.Collapsed;
+        GearSlot.SelectedValue = draft.Equipment?.Slot ?? EquipmentSlot.Chest;
+        GearKillHealth.Text = (draft.Equipment?.KillHealth ?? 0).ToString();
+        GearBossHealth.Text = (draft.Equipment?.BossHealth ?? 0).ToString();
+        GearGrowthRank.IsChecked = draft.Equipment?.GrowthRank == true;
+        ShowEquipmentIcon(draft.Equipment?.Icon ?? "");
         DraftName.Text = draft.Name;
         Body.Text = draft.Description;
         Notice.Text = draft.Notice;
@@ -140,7 +167,7 @@ public partial class CreationWindow : Window
         PreviewScroll.ScrollToTop();
         Status.Text = ForSkillPicker ? "选用后只更新当前冈布奥的草稿。也可单独保存技能，稍后再选用。" :
             skill ? "保存技能文件时会自动收录到个人技能库。可在冈布奥的专属技能中选择，无需先替换已有技能。" :
-            "保存草稿只生成个人 JSON 文件。挂载前可预览游戏配置的变更。";
+            "保存草稿时会同时加入个人物品库，可在携带和掉落页面选择。";
     }
 
     private void NewSkill(object sender, RoutedEventArgs e)
@@ -151,6 +178,11 @@ public partial class CreationWindow : Window
     private void NewItem(object sender, RoutedEventArgs e)
     {
         if (!ForSkillPicker && CanDiscard()) ShowDraft(Creation.New(CreationKind.Item));
+    }
+
+    private void NewEquipment(object sender, RoutedEventArgs e)
+    {
+        if (!ForSkillPicker && CanDiscard()) ShowDraft(Creation.New(CreationKind.Equipment));
     }
 
     private void Design(object sender, RoutedEventArgs e)
@@ -197,6 +229,12 @@ public partial class CreationWindow : Window
                 catch (Exception ex) { throw new IOException("文件已保存，但未能加入个人技能库。 " + ex.Message, ex); }
                 Status.Text = SkillLibrary.CanEquip(content) ? "文件已保存并加入个人技能库。游戏文件未变。" :
                     "草稿已保存并收录。请先解决预览中的提示，再保存为可选用的专属技能。";
+            }
+            else
+            {
+                try { ItemLibrary.Save(content); }
+                catch (Exception ex) { throw new IOException("文件已保存，但未能加入个人物品库。 " + ex.Message, ex); }
+                Status.Text = "文件已保存并加入个人物品库。";
             }
         }
         catch (Exception ex) { Report(ex); }
@@ -302,7 +340,10 @@ public partial class CreationWindow : Window
             var draft = new Creation(Linked ? 3 : stackMode ? 2 : 1, kind, DraftName.Text, Body.Text.ReplaceLineEndings("\n"),
                 ShowEffects.IsChecked == true, Highlight.IsChecked == true, SpecialUi.IsChecked == true,
                 rows.Select(r => r.Effect()).ToArray(), Notice.Text.ReplaceLineEndings("\n"))
-            { Stack = stackMode ? ReadStack() : null };
+            {
+                Stack = stackMode ? ReadStack() : null,
+                Equipment = kind == CreationKind.Equipment ? ReadEquipment() : null
+            };
             draft.Validate();
             int level = Level.SelectedIndex + 1;
             PreviewBody.Inlines.Clear();
@@ -347,7 +388,17 @@ public partial class CreationWindow : Window
         SyncSlashOptions.IsEnabled = canSync;
         if (!canSync) SyncSlash.IsChecked = false;
         Save.IsEnabled = valid != null;
-        Apply.IsEnabled = !ForSkillPicker && target != null && (equip || valid is { Kind: CreationKind.Item, NeedsSpecialUi: false });
+        bool validItem = valid is { Kind: CreationKind.Item or CreationKind.Equipment, NeedsSpecialUi: false };
+        InstallItem.IsEnabled = !ForSkillPicker && root.Length > 0 && validItem;
+        Apply.IsEnabled = !ForSkillPicker && target != null && (equip || validItem);
+    }
+
+    private EquipmentDesign ReadEquipment()
+    {
+        if (GearSlot.SelectedValue is not EquipmentSlot slot || !int.TryParse(GearKillHealth.Text, out int killHealth) ||
+            !int.TryParse(GearBossHealth.Text, out int bossHealth))
+            throw new InvalidDataException("请选择装备槽位，填写击杀增加的生命上限（整数）。");
+        return new(slot, killHealth, bossHealth, equipmentIcon) { GrowthRank = GearGrowthRank.IsChecked == true };
     }
 
     private async void PickTarget(object sender, RoutedEventArgs e) => await OpenPicker(null);
@@ -360,39 +411,61 @@ public partial class CreationWindow : Window
 
     private Task OpenPicker(EffectRow? row) => Busy("正在读取游戏配置…", async () =>
     {
-        choices = await Task.Run(() => new CreationSession(root, row == null ? kind : CreationKind.Item));
-        if (row == null && kind == CreationKind.Skill) ShowUpgradeNotice(choices.NeedsRuntimeUpgrade);
+        if (row == null)
+        {
+            choices = await Task.Run(() => new CreationSession(root, kind));
+            choiceTargets = choices.Targets.Select(t => new PickerOption(t)).ToArray();
+            if (kind == CreationKind.Skill) ShowUpgradeNotice(choices.NeedsRuntimeUpgrade);
+        }
+        else choiceTargets = await Task.Run(() =>
+        {
+            var installed = CreationSession.ItemChoices(root);
+            var installedJson = installed.Where(t => t.Mounted != null).Select(t => t.Mounted!.ToJson()).ToHashSet();
+            return installed.Select(t => new PickerOption(t)).Concat(ItemLibrary.Read()
+                .Where(w => !installedJson.Contains(w.ToJson())).Select(w => new PickerOption(null, w))).ToArray();
+        });
         itemRow = row;
-        PickHeading.Text = row != null ? "选择要携带的道具" :
-            kind == CreationKind.Skill ? "全局替换专属技能 · 按编号选择" : "选择要替换的迷宫道具";
+        PickHeading.Text = row != null ? "选择入场携带的道具或装备" :
+            kind == CreationKind.Skill ? "全局替换专属技能 · 按编号选择" : "选择要编辑的迷宫物品";
         Editor.Visibility = Visibility.Collapsed;
         Picker.Visibility = Visibility.Visible;
         MountedOnly.IsChecked = false;
         Query.Clear();
         Filter(this, new());
         string? previous = row?.ItemId ?? target?.Id.ToString();
-        Targets.SelectedItem = choices.Targets.FirstOrDefault(t => t.Id.ToString() == previous);
+        Targets.SelectedItem = choiceTargets.FirstOrDefault(t => t.Target?.Id.ToString() == previous);
         if (Targets.SelectedItem != null) Targets.ScrollIntoView(Targets.SelectedItem);
     });
 
     private void Filter(object sender, RoutedEventArgs e)
     {
-        if (choices == null) return;
+        if (Targets == null || Picker.Visibility != Visibility.Visible) return;
         string query = Query.Text.Trim();
-        Targets.ItemsSource = choices.Targets.Where(t => (MountedOnly.IsChecked != true || t.Mounted != null)
+        Targets.ItemsSource = choiceTargets.Where(t => (MountedOnly.IsChecked != true || t.Target?.Mounted != null)
             && t.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        Status.Text = $"{Targets.Items.Count} / {choices.Targets.Count} 项  ·  仅列出本版支持的目标。";
+        Status.Text = $"{Targets.Items.Count} / {choiceTargets.Count} 项  ·  仅列出本版支持的目标。";
     }
 
     private void Choose(object sender, RoutedEventArgs e)
     {
-        if (Targets.SelectedItem is not CreationTarget selection) return;
-        if (itemRow != null) itemRow.ItemId = selection.Id.ToString();
+        if (Targets.SelectedItem is not PickerOption option) return;
+        if (itemRow != null)
+        {
+            int? id = option.Target?.Id;
+            if (option.Draft is { } work)
+            {
+                var install = new CreationWindow(root, initial: work) { Owner = this };
+                install.ShowDialog();
+                id = install.InstalledItemId;
+            }
+            if (!id.HasValue) return;
+            itemRow.ItemId = id.Value.ToString();
+        }
         else
         {
             SyncSlash.IsChecked = false;
             session = choices;
-            target = selection;
+            target = option.Target;
         }
         Back(sender, e);
     }
@@ -408,6 +481,25 @@ public partial class CreationWindow : Window
     }
 
     private async void PrepareRemoval(object sender, RoutedEventArgs e) => await Preview(null);
+
+    private async void PrepareInstall(object sender, RoutedEventArgs e) => await PreviewInstall();
+
+    private Task PreviewInstall()
+    {
+        if (valid is not { } content || !InstallItem.IsEnabled) return Task.CompletedTask;
+        return Busy("正在核对物品配置…", async () =>
+        {
+            var (current, edit, id, updating) = await Task.Run(() =>
+            {
+                var current = new CreationSession(root, content.Kind);
+                var edit = current.PreviewInstall(content, out int id);
+                bool updating = current.Targets.Any(target => target.Id == id && target.Mounted != null);
+                return (current, edit, id, updating);
+            });
+            pendingInstallId = id;
+            ReviewEdit(edit, current.TargetPath, updating ? "更新物品预览" : "新增物品预览");
+        });
+    }
 
     private Task Preview(Creation? content) => Busy("正在校验配置并生成变更明细…", async () =>
     {
@@ -453,8 +545,10 @@ public partial class CreationWindow : Window
     private void Back(object sender, RoutedEventArgs e)
     {
         choices = null;
+        choiceTargets = [];
         itemRow = null;
         pending = null;
+        pendingInstallId = null;
         upgrading = false;
         Targets.ItemsSource = null;
         Picker.Visibility = Review.Visibility = Visibility.Collapsed;
@@ -467,12 +561,17 @@ public partial class CreationWindow : Window
     {
         if (ForSkillPicker || Consent.IsChecked != true || pending == null) return;
         Consent.IsChecked = false;
+        int? installed = pendingInstallId;
         await Busy("正在备份并核对写入结果…", async () =>
         {
-            int? id = target?.Id;
+            int? id = installed ?? target?.Id;
             bool upgrade = upgrading;
             string backup;
-            try { backup = await Task.Run(pending.Apply); }
+            try
+            {
+                backup = await Task.Run(pending.Apply);
+                if (installed.HasValue) InstalledItemId = installed;
+            }
             finally
             {
                 // 无论成功或冲突，都不再使用旧文件的快照。保留当前表单供另存。
@@ -491,6 +590,11 @@ public partial class CreationWindow : Window
             Status.Text = upgrade ? $"已修复并复读核对。请重启游戏，在迷宫内核对图标和效果。备份在 {backup}" :
                 $"已写入并复读核对。备份在 {backup}";
         });
+        if (initial != null && installed.HasValue && InstalledItemId == installed)
+        {
+            baseline = valid?.ToJson();
+            DialogResult = true;
+        }
     }
 
     private async Task Busy(string message, Func<Task> work)

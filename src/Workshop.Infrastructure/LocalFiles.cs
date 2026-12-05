@@ -62,6 +62,47 @@ public sealed class LocalFiles
         return ReadFile(Target);
     }
 
+    internal string CheckGeneratedIcon(string folder, int id, byte[] png)
+    {
+        if (folder is not ("item" or "item_small") || id is < EquipmentIconFiles.FirstIcon or > EquipmentIconFiles.LastIcon)
+            throw new InvalidDataException("装备图标路径不受支持。");
+        CheckInstallation();
+        string directory = Path.Combine(root, "images", folder);
+        CheckPath(directory);
+        string path = Path.Combine(directory, id.ToString(CultureInfo.InvariantCulture) + ".png");
+        CheckPath(path, allowMissing: true);
+        if (Path.Exists(path) && (!File.Exists(path) || !ReadFile(path).AsSpan().SequenceEqual(png)))
+            throw new IOException($"装备图标编号 {id} 已被占用，请另选图片。\n{path}");
+        return path;
+    }
+
+    internal void InstallGeneratedIcon(string folder, int id, byte[] png)
+    {
+        CheckOffline();
+        string path = CheckGeneratedIcon(folder, id, png);
+        if (File.Exists(path))
+        {
+            RequireMatch(png, ReadFile(path));
+            return;
+        }
+        string temp = Path.Combine(Path.GetDirectoryName(path)!, $"workshop-{Guid.NewGuid():N}.tmp");
+        WriteNew(temp, png);
+        try
+        {
+            RequireMatch(png, ReadFile(temp));
+            CheckOffline();
+            CheckGeneratedIcon(folder, id, png);
+            try { File.Move(temp, path); }
+            catch (IOException) when (File.Exists(path)) { CheckGeneratedIcon(folder, id, png); }
+            RequireMatch(png, ReadFile(path));
+        }
+        finally
+        {
+            CheckPath(temp, allowMissing: true);
+            File.Delete(temp);
+        }
+    }
+
     /// <summary>只枚举同账号游戏自动档的文件名，不推断载入顺序，也不把历史档当作工坊快照。</summary>
     public string HistoryNotice()
     {

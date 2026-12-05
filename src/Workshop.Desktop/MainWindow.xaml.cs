@@ -52,8 +52,13 @@ public partial class MainWindow : Window
     private void CreateContent(object sender, RoutedEventArgs e) =>
         new CreationWindow(model.Root) { Owner = this }.ShowDialog();
 
-    private void BrowseTemplates(object sender, RoutedEventArgs e) =>
-        new BuiltInTemplatesWindow { Owner = this }.ShowDialog();
+    private void BrowseTemplates(object sender, RoutedEventArgs e)
+    {
+        var window = new BuiltInTemplatesWindow { Owner = this };
+        // 列表的虚拟化模式需要在窗口首次布局前确定。
+        window.Resources.MergedDictionaries.Add(Resources);
+        window.ShowDialog();
+    }
 
     private void CreateAssets(object sender, RoutedEventArgs e) =>
         new SkillAssetsWindow { Owner = this }.ShowDialog();

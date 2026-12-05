@@ -12,6 +12,7 @@ public partial class BuiltInTemplatesWindow : Window
     private sealed record TemplateChoice(Creation Work)
     {
         public string Label => Work.Stack?.Slash is { } slash ? $"{Work.Name}＋{slash.Name}" : Work.Name;
+        public override string ToString() => Label;
     }
 
     private TemplateChoice? previewed;
@@ -25,7 +26,6 @@ public partial class BuiltInTemplatesWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (Owner != null) Resources.MergedDictionaries.Add(Owner.Resources);
         try
         {
             Templates.ItemsSource = BuiltInTemplates.Read().Select(work => new TemplateChoice(work)).ToArray();

@@ -341,11 +341,13 @@ public sealed class CreationSession
             throw new InvalidDataException("请选择 .json 作品文件。");
     }
 
-    /// <summary>示例参数来自工坊，只从相邻个人模板补入图标。发布包无需分发用户素材。</summary>
+    /// <summary>打开示例草稿。相邻模板的图标优先，便携版可使用内置图标。</summary>
     public static Creation Example(bool linked)
     {
-        var example = linked ? Creation.NewLinkedSkill() : Creation.NewStackSkill();
-        string file = linked ? "剑心犹在＋无敌斩.json" : "剑心犹在.json";
+        var bundled = BuiltInTemplates.LinkedSkill();
+        var passive = Creation.NewStackSkill();
+        var example = linked ? bundled : passive with { Stack = passive.Stack! with { Icon = bundled.Stack!.Icon } };
+        string file = linked ? BuiltInTemplates.LinkedSkillFile : "剑心犹在.json";
         var app = new DirectoryInfo(AppContext.BaseDirectory);
         for (DirectoryInfo? dir = app; dir != null; dir = dir.Parent)
         {
@@ -358,8 +360,8 @@ public sealed class CreationSession
                 var saved = LoadDraft(path).Stack;
                 if (saved == null || saved.Active != null) return example;
                 var slash = stack.Slash;
-                if (slash != null && saved.Slash != null) slash = slash with { Icon = saved.Slash.Icon };
-                return example with { Stack = stack with { Icon = saved.Icon, Slash = slash } };
+                if (slash != null && saved.Slash is { Icon.Length: > 0 } active) slash = slash with { Icon = active.Icon };
+                return example with { Stack = stack with { Icon = saved.Icon.Length > 0 ? saved.Icon : stack.Icon, Slash = slash } };
             }
             if (repository) break;
         }
@@ -370,8 +372,13 @@ public sealed class CreationSession
     {
         CheckDraftPath(path);
         using var stream = File.OpenRead(path);
+        return ReadDraft(stream);
+    }
+
+    internal static Creation ReadDraft(Stream stream)
+    {
         if (stream.Length > Creation.MaxDraftBytes) throw new InvalidDataException("作品文件不能超过 384 KiB。");
-        using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
+        using var reader = new StreamReader(stream, new UTF8Encoding(false, true), leaveOpen: true);
         return Creation.FromJson(reader.ReadToEnd());
     }
 

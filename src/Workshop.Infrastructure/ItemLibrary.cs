@@ -8,23 +8,18 @@ namespace Workshop.Infrastructure;
 public static class ItemLibrary
 {
     private const int Limit = 256;
-    private const string HeartsteelFile = "心之钢.json";
     private const string LegacyHeartsteelDescription = "击杀会为本局的心之钢积累生命上限。";
-    private const string HeartsteelDescription = "以龙鳞锻成的胸甲，胸口的赤红钢芯在每次击杀后跳动。\n"
-        + "穿戴时积累本局的生命上限加成。换下时失去装备加成，重新穿戴时恢复本局累计值。"
-        + "新开迷宫后从 1 星重新积累，达到 6 星后仍可继续增加生命上限。";
+    private static readonly string HeartsteelDescription = BuiltInTemplates.Heartsteel().Description;
     private static string Personal => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GumballsWorkshop", "Items");
 
     public static Creation Heartsteel()
     {
-        var equipment = new EquipmentDesign(EquipmentSlot.Chest, 10, 100) { GrowthRank = true };
-        var preset = new Creation(1, CreationKind.Equipment, "心之钢", HeartsteelDescription, true, true, false,
-            [new("hp", 100, 0)]) { Equipment = equipment };
-        foreach (string folder in Templates())
+        var preset = BuiltInTemplates.Heartsteel();
+        foreach (string folder in Templates(AppContext.BaseDirectory))
         {
-            if (TryLoad(Path.Combine(folder, HeartsteelFile))?.Equipment is { } design)
-                return preset with { Equipment = equipment with { Icon = design.Icon } };
+            if (TryLoad(Path.Combine(folder, BuiltInTemplates.HeartsteelFile))?.Equipment is { Icon.Length: > 0 } design)
+                return preset with { Equipment = preset.Equipment! with { Icon = design.Icon } };
         }
         return preset;
     }
@@ -57,17 +52,22 @@ public static class ItemLibrary
         CreationSession.SaveDraft(path, work);
     }
 
-    public static IReadOnlyList<Creation> Read()
+    public static IReadOnlyList<Creation> Read() => ReadFrom(Personal, AppContext.BaseDirectory);
+
+    private static IReadOnlyList<Creation> ReadFrom(string personal, string app)
     {
-        var heartsteel = Heartsteel();
-        var works = new Dictionary<string, Creation>(StringComparer.Ordinal) { [Digest(heartsteel)] = heartsteel };
-        foreach (string folder in Templates().Prepend(Personal))
+        var works = new Dictionary<string, Creation>(StringComparer.Ordinal);
+        foreach (string folder in Templates(app).Prepend(personal))
         {
             try
             {
                 CheckPath(folder);
                 if (!Directory.Exists(folder)) continue;
-                foreach (string path in Directory.EnumerateFiles(folder, "*.json").Take(Limit))
+                var paths = Directory.EnumerateFiles(folder, "*.json");
+                if (folder != personal)
+                    paths = paths.Where(path => !Path.GetFileName(path)
+                        .Equals(BuiltInTemplates.HeartsteelFile, StringComparison.OrdinalIgnoreCase));
+                foreach (string path in paths.Take(Limit))
                     if (TryLoad(path) is { NeedsSpecialUi: false } work && !IsHeartsteelPreset(work, legacy: true))
                         works.TryAdd(Digest(work), work);
             }
@@ -91,9 +91,9 @@ public static class ItemLibrary
         { return null; }
     }
 
-    private static IEnumerable<string> Templates()
+    private static IEnumerable<string> Templates(string appFolder)
     {
-        var app = new DirectoryInfo(AppContext.BaseDirectory);
+        var app = new DirectoryInfo(appFolder);
         for (DirectoryInfo? dir = app; dir != null; dir = dir.Parent)
         {
             bool repository = File.Exists(Path.Combine(dir.FullName, "Workshop.slnx"));

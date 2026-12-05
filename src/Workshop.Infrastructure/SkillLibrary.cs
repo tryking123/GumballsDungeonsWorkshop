@@ -79,7 +79,7 @@ public static class SkillLibrary
         var warnings = new List<string>();
         int invalid = 0, unavailable = 0;
 
-        void Scan(string folder, string source)
+        void Scan(string folder, string source, bool skipBuiltIn = false)
         {
             try
             {
@@ -88,6 +88,8 @@ public static class SkillLibrary
                 int count = 0;
                 foreach (string path in Directory.EnumerateFiles(folder, "*.json"))
                 {
+                    if (skipBuiltIn && Path.GetFileName(path).Equals(BuiltInTemplates.LinkedSkillFile, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     if (++count > Limit)
                     {
                         warnings.Add($"{source}只读取前 {Limit} 个 JSON 文件。");
@@ -117,7 +119,7 @@ public static class SkillLibrary
                 bool repository = File.Exists(marker);
                 if (repository) CheckPath(marker);
                 if (dir == start || repository)
-                    Scan(Path.Combine(dir.FullName, "templates", "gumballs"), "技能模板目录");
+                    Scan(Path.Combine(dir.FullName, "templates", "gumballs"), "技能模板目录", skipBuiltIn: true);
                 if (repository) break;
             }
         }

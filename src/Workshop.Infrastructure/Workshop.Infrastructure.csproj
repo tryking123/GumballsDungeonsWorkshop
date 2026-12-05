@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Workshop.Core/Workshop.Core.csproj" />
+    <EmbeddedResource Include="../../templates/items/心之钢.json" LogicalName="Templates.Heartsteel.json" />
+    <EmbeddedResource Include="../../templates/gumballs/剑心犹在＋无敌斩.json" LogicalName="Templates.LinkedSkill.json" />
   </ItemGroup>
 </Project>

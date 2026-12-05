@@ -52,6 +52,9 @@ public partial class MainWindow : Window
     private void CreateContent(object sender, RoutedEventArgs e) =>
         new CreationWindow(model.Root) { Owner = this }.ShowDialog();
 
+    private void BrowseTemplates(object sender, RoutedEventArgs e) =>
+        new BuiltInTemplatesWindow { Owner = this }.ShowDialog();
+
     private void CreateAssets(object sender, RoutedEventArgs e) =>
         new SkillAssetsWindow { Owner = this }.ShowDialog();
 

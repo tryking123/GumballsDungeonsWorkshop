@@ -88,6 +88,7 @@
   <DockPanel Margin="24,22,24,14">
    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Content="诊断日志" Click="OpenLogs" Margin="0,0,8,0"/>
      <Button Content="取消扫描" Click="Cancel" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
      <Button Content="重新扫描" Click="Refresh" Visibility="{Binding Idle, Converter={StaticResource Visible}}"/>
      <Button Content="选择游戏目录" Click="Browse" IsEnabled="{Binding Idle}" Background="#11766A" Foreground="White" Margin="8,0,0,0"/>

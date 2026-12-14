@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Workshop.Core;
 
 namespace Workshop.Infrastructure;
@@ -14,12 +15,14 @@ internal sealed class DlcImage(string folder, byte[] bytes)
     internal string Path => $"images/{Folder}/{Stem}.png";
 }
 
-/// <summary>端游世界树位置表只追加展示逻辑。复读时从本地数据包重建并逐字节校验。</summary>
+/// <summary>两版挂载均从可信数据包重建，复读时逐字节校验包含脚本在内的完整文件。</summary>
 internal sealed class DlcMount
 {
     private const int BaseLength = 15466;
     private const string BaseHash = "a140c8e17072a2e55e452e9a994faa9e5d7e98f09c64b1e09e5a3eeac321b695";
     private const string Prefix = "--[[WSDLC1:";
+    private const string Playable = "--[[WSDLC2:";
+    private readonly Lazy<DlcSkillOptions> choices;
     private readonly Dictionary<int, DlcHero> heroes;
     private readonly Dictionary<int, DlcImage[]> pictures;
     private readonly byte[] source;
@@ -38,13 +41,15 @@ internal sealed class DlcMount
     internal static byte[] RecoverBase(byte[] original)
     {
         var data = ReadBase(original);
-        if (!original.AsSpan(BaseLength).StartsWith("--[[WSDLC1:"u8))
+        var tail = original.AsSpan(BaseLength);
+        if (!tail.StartsWith("--[[WSDLC1:"u8) && !tail.StartsWith("--[[WSDLC2:"u8))
             throw new InvalidDataException("未找到工坊 DLC 标记，已停止恢复。");
         return data;
     }
 
-    internal DlcMount(byte[] original, DlcHero[] catalog)
+    internal DlcMount(string root, byte[] original, DlcHero[] catalog)
     {
+        choices = new(() => new(root));
         source = ReadBase(original);
         heroes = catalog.ToDictionary(h => h.Id);
         pictures = catalog.ToDictionary(h => h.Id, h => new DlcImage[] {
@@ -55,13 +60,35 @@ internal sealed class DlcMount
     internal IEnumerable<DlcImage> Pictures(IEnumerable<int> ids) =>
         ids.SelectMany(id => pictures[id]).DistinctBy(image => image.Path);
 
-    internal int[] Read(byte[] data)
+    internal DlcRole Default(int id) => heroes.TryGetValue(id, out var h) ? DlcRole.Default(h) : throw Invalid();
+
+    internal EditTable Editor(DlcRole[] roles)
+    {
+        var edits = roles.Select(r => r.Edit(heroes[r.Id], choices.Value)).ToArray();
+        return new(edits.Select(e => e.Entry).ToArray(), () => Render(edits.Select(e => e.Collect()).ToArray()));
+    }
+
+    internal static bool Legacy(byte[] data) => data.AsSpan(BaseLength).StartsWith("--[[WSDLC1:"u8);
+
+    internal DlcRole[] Read(byte[] data)
     {
         if (!data.AsSpan().StartsWith(source)) throw Invalid();
         if (data.Length == BaseLength) return [];
         if (data.Length > 2_000_000) throw Invalid();
         var tail = data.AsSpan(BaseLength);
         int end = tail.IndexOf("]]"u8);
+        if (tail.StartsWith("--[[WSDLC2:"u8))
+        {
+            if (end <= Playable.Length || end > 150000) throw Invalid();
+            DlcRole[]? roles;
+            try { roles = JsonSerializer.Deserialize<DlcRole[]>(Convert.FromHexString(tail[Playable.Length..end])); }
+            catch (Exception ex) when (ex is JsonException or FormatException) { throw Invalid(); }
+            if (roles == null || roles.Length == 0 || roles.Length > heroes.Count ||
+                roles.Any(r => r == null || !heroes.ContainsKey(r.Id)) ||
+                roles.DistinctBy(r => r.Id).Count() != roles.Length ||
+                !data.AsSpan().SequenceEqual(Render(roles))) throw Invalid();
+            return roles;
+        }
         if (end <= Prefix.Length || end > 2048 || !tail.StartsWith("--[[WSDLC1:"u8)) throw Invalid();
         var tokens = Encoding.ASCII.GetString(tail[Prefix.Length..end]).Split(',');
         var ids = new List<int>();
@@ -71,25 +98,34 @@ internal sealed class DlcMount
                 || !heroes.ContainsKey(id) || ids.Contains(id)) throw Invalid();
             ids.Add(id);
         }
-        if (!data.AsSpan().SequenceEqual(Render(ids))) throw Invalid();
-        return ids.ToArray();
+        var legacy = ids.Select(Default).ToArray();
+        if (!data.AsSpan().SequenceEqual(Render(legacy, true))) throw Invalid();
+        return legacy;
     }
 
     private static InvalidDataException Invalid() =>
-        new("世界树展示配置与本机差异包或内置逻辑不符，已停止写入。");
+        new("世界树配置与本机差异包或内置逻辑不符，已停止写入。");
 
-    internal byte[] Render(IReadOnlyList<int> ids)
+    internal byte[] Render(DlcRole[] roles, bool legacy = false)
     {
-        if (ids.Count == 0) return source;
+        if (roles.Length == 0) return source;
         var text = new StringBuilder();
-        foreach (int id in ids)
+        foreach (var r in roles)
         {
+            int id = r.Id;
             if (!heroes.TryGetValue(id, out var h)) throw new InvalidDataException("未知的 DLC 角色。");
             var images = pictures[id];
+            r.Validate(choices);
             text.Append(CultureInfo.InvariantCulture,
-                $"{{id={id},hp={h.Hp},mp={h.Mp},attack={h.Attack},magic={h.Magic},");
+                $"{{id={id},hp={r.Hp},mp={r.Mp},attack={r.Attack},magic={r.Magic},");
             Field("name", h.Name);
-            Field("camp", h.Camp);
+            if (legacy) Field("camp", h.Camp);
+            else
+            {
+                text.Append(CultureInfo.InvariantCulture, $"role={60000+id},camp={r.Camp},job={r.Job},accuracy={r.Accuracy},dodge={r.Dodge},");
+                text.Append(CultureInfo.InvariantCulture, $"talentOverride={r.Talent},specialOverride={r.Special},passive={(r.Passive ? "true" : "false")},");
+                text.Append(DlcSkills.Fields(h));
+            }
             Field("talent", h.Talent);
             Field("special", h.Special);
             Field("talentText", h.TalentText);
@@ -100,8 +136,11 @@ internal sealed class DlcMount
             Field("skillIcon", images[2].Path);
             text.Append("},");
         }
-        var marker = Prefix + string.Join(",", ids.Select(i => i.ToString(CultureInfo.InvariantCulture))) + "]]";
-        var tail = StackRuntime.Script(" do local heroes = {" + text + "} " + DlcTree.Source + " end");
+        var marker = legacy
+            ? Prefix + string.Join(",", roles.Select(r => r.Id.ToString(CultureInfo.InvariantCulture))) + "]]"
+            : Playable + Convert.ToHexString(JsonSerializer.SerializeToUtf8Bytes(roles)) + "]]";
+        var runtime = legacy ? DlcTree.Source : DlcRuntime.Source;
+        var tail = StackRuntime.Script(" do local heroes = {" + text + "} " + runtime + " end");
         return [.. source, .. Encoding.UTF8.GetBytes(marker + tail)];
 
         void Field(string name, string value)

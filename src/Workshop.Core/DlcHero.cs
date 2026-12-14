@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Workshop.Core;
 
-/// <summary>本地差异包中的只读展示记录。编号仅在手游包内有效，不作为端游角色主键。</summary>
+/// <summary>本地差异包中的角色原始记录。手游编号用于关联导入配置，端游角色使用独立编号。</summary>
 public sealed record DlcHero(int Id, string Name, string Camp, string Talent, string Special,
     string TalentText, string SpecialText, string Certificate, int Hp, int Mp, int Attack, int Magic,
     byte[] Icon, byte[] Portrait, byte[] SkillIcon)

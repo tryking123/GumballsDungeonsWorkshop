@@ -15,6 +15,8 @@ public partial class EditorWindow : Window
 
     private readonly string root;
     private readonly string initial;
+    private readonly string? dlcPath;
+    private string? focusHero;
     private Source? active;
     private EditSession? session;
     private IReadOnlyList<EditEntry> visibleEntries = [];
@@ -22,10 +24,14 @@ public partial class EditorWindow : Window
     private IReadOnlyDictionary<string, Creation> itemDrafts = new Dictionary<string, Creation>();
     private PendingEdit? pending;
 
-    public EditorWindow(string root, string initial)
+    public EditorWindow(string root, string initial) : this(root, initial, null, null) { }
+
+    public EditorWindow(string root, string initial, string? dlcPath, string? focusHero)
     {
         this.root = root;
         this.initial = initial;
+        this.dlcPath = dlcPath;
+        this.focusHero = focusHero;
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
@@ -49,6 +55,7 @@ public partial class EditorWindow : Window
         var sources = new List<Source>
         {
             new("冈布奥 · 属性与技能", "pet"),
+            new("DLC 冈布奥 · 属性与技能", "talent_pos"),
             new("技能 · 天赋与效果", "skill"),
             new("阵营 · 调整归属", "camp"),
             new("道具 · 使用效果", "property"),
@@ -66,7 +73,7 @@ public partial class EditorWindow : Window
         catch (Exception ex) { MessageBox.Show(this, "无法列出角色存档。\n" + ex.Message); }
         if (sources.Count == saveIndex) sources.Add(new("本地存档 · 未找到", ""));
         Sources.ItemsSource = sources;
-        Sources.SelectedIndex = save ? saveIndex : 0;
+        Sources.SelectedIndex = save ? saveIndex : Math.Max(0, sources.FindIndex(s => s.Key == initial));
     }
 
     private bool CanDiscard() => session?.Table?.Changed != true ||
@@ -118,14 +125,15 @@ public partial class EditorWindow : Window
             Status.Text = "未发现本账号的本地角色档。请先在游戏中保存进度，退出后重新读取。";
             return;
         }
-        var current = await Task.Run(() => new EditSession(root, key));
+        var current = await Task.Run(() => new EditSession(root, key, dlcPath));
         Target.Text = current.Files.Target;
         session = current;
         History.Visibility = Visibility.Visible;
         RefreshBackups();
         if (current.ParseError != null)
         {
-            Status.Text = $"停止编辑  ·  {current.ParseError} 可尝试恢复已验证的备份。";
+            Status.Text = key == "talent_pos" ? current.ParseError :
+                $"停止编辑  ·  {current.ParseError} 可尝试恢复已验证的备份。";
             return;
         }
         if (current.IsSave)
@@ -137,7 +145,8 @@ public partial class EditorWindow : Window
         else
         {
             TableCard.Visibility = Visibility.Visible;
-            ShowEntries(current, previous);
+            ShowEntries(current, previous ?? focusHero);
+            focusHero = null;
         }
         Status.Text = "构建 25202915  ·  写入前请退出游戏和 Steam。配置效果需在游戏中确认。";
     }

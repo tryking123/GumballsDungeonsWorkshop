@@ -21,7 +21,8 @@ public static partial class GameTables
 
     public static EditTable Open(string root, string name, byte[] bytes) => Open(root, name, bytes, null);
 
-    internal static EditTable Open(string root, string name, byte[] bytes, PetSkillPicker? picker)
+    internal static EditTable Open(string root, string name, byte[] bytes, PetSkillPicker? picker,
+        DlcSkillOptions? dlc = null)
     {
         var text = ReadText(bytes);
         var words = Words.Matches(Localization(root)).ToDictionary(
@@ -31,7 +32,7 @@ public static partial class GameTables
         words[("cfp", "996")] = "Peter";
         return name switch
         {
-            "pet" => Pets(root, text, words, picker),
+            "pet" => Pets(root, text, words, picker, dlc),
             "skill" => SkillsWithText(root, text, words),
             "camp" => Camps(text, words),
             _ => throw new ArgumentException("不支持的配置表。", nameof(name))
@@ -107,7 +108,8 @@ public static partial class GameTables
             "4e75c4df9280ed43ac588468d9e4cc883d77c7d98a7623c307100ff3998fb887");
     }
 
-    private static EditTable Pets(string root, string text, Dictionary<(string, string), string> words, PetSkillPicker? picker)
+    private static EditTable Pets(string root, string text, Dictionary<(string, string), string> words,
+        PetSkillPicker? picker, DlcSkillOptions? dlc)
     {
         var (source, battleItems) = RoleBattleItems.Read(root, text);
         text = source;
@@ -132,6 +134,9 @@ public static partial class GameTables
                 .ToDictionary(id => Title(words, "jesii", id), id => id);
             if (pool.Count != 160) throw new InvalidDataException("可转配的技能不完整。");
             pools.Add(key, pool);
+            if (dlc != null)
+                foreach (var (label, raw) in pool)
+                    (key == "pgifrp" ? dlc.Talents : dlc.Specials).Add(label, Number(raw));
         }
         var options = pools.ToDictionary(p => p.Key, p => p.Value.Keys.ToArray());
         foreach (var row in skills.Skip(1).Where(r => CanAdd(r) && Scalar(r, "ifafi") == "9"))
@@ -148,6 +153,7 @@ public static partial class GameTables
             hints[Title(words, "jesii", id)] = hint.Length == 0 ? "此编号没有中文技能描述。" :
                 Regex.Replace(hint, "⟦[^⟧]+⟧", "〔随等级变化〕");
         }
+        if (dlc != null) dlc.Hints = hints;
         var entries = new List<EditEntry>();
         var roles = new List<int>();
         RoleBattleItems.Catalog? items = null;

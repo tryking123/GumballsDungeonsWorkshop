@@ -56,12 +56,14 @@
       <Button x:Name="RepairButton" Visibility="Collapsed" Click="PreviewRepair" Margin="0,0,8,0" Background="#F7E9CF" Foreground="#824D15"/>
       <Button x:Name="ChoosePackage" Content="选择数据包" Click="Choose"/>
       <Button x:Name="ReloadButton" Content="重新读取" Click="Reload" Margin="8,0,0,0"/>
+      <Button Content="诊断日志" Click="OpenLogs" Margin="8,0,0,0"/>
      </StackPanel>
      <StackPanel>
-      <StackPanel Orientation="Horizontal">
+      <DockPanel>
        <TextBlock Text="DLC 导入" FontSize="24" FontWeight="Bold" Margin="0,0,16,0"/>
-       <TextBlock x:Name="Totals" FontWeight="SemiBold" Foreground="#11766A" VerticalAlignment="Center"/>
-      </StackPanel>
+       <TextBlock x:Name="Totals" FontWeight="SemiBold" Foreground="#11766A" VerticalAlignment="Center"
+                  TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      </DockPanel>
       <TextBlock x:Name="Package" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" Style="{StaticResource Hint}"
                  ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
      </StackPanel>
@@ -166,22 +168,27 @@
              </StackPanel>
             </DockPanel>
            </Border>
-           <UniformGrid Columns="4" Margin="0,16,0,8">
+           <DockPanel Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="本地编辑" Click="EditHero" Margin="10,0,0,0"
+                    Visibility="{Binding Editable, Converter={StaticResource ShowFlag}}" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding EffectScope}" TextWrapping="Wrap" Foreground="#805219" FontSize="13" VerticalAlignment="Center"/>
+           </DockPanel>
+           <UniformGrid Columns="4" Margin="0,12,0,8">
             <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Hp}"/><TextBlock Text="生命" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
             <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Mp}"/><TextBlock Text="魔法" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
             <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Attack}"/><TextBlock Text="基础攻击" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
             <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Magic}"/><TextBlock Text="基础魔力" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
            </UniformGrid>
-           <TextBlock Text="生命和魔法含五阶证书加成，未计其他养成。" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+           <TextBlock Text="这里显示数据包原值，生命和魔法含证书。已修改的配置见本地编辑。" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
            <Separator Margin="0,11"/>
-           <TextBlock Text="天赋  ·  Lv.6" Foreground="#11766A" FontSize="13"/>
+           <TextBlock Text="手游原天赋  ·  Lv.6" Foreground="#11766A" FontSize="13"/>
            <TextBlock Text="{Binding Hero.Talent}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Margin="0,3,0,5"/>
            <TextBlock Text="{Binding Hero.TalentText}" LineHeight="22" TextWrapping="Wrap"/>
            <Separator Margin="0,11"/>
            <DockPanel Margin="0,0,0,6">
             <Image Source="{Binding Hero.SkillIcon}" Width="44" Height="44" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel VerticalAlignment="Center">
-             <TextBlock Text="专属技能  ·  Lv.5" Foreground="#11766A" FontSize="13"/>
+             <TextBlock Text="手游原专属  ·  Lv.5" Foreground="#11766A" FontSize="13"/>
              <TextBlock Text="{Binding Hero.Special}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Margin="0,3,0,0"/>
             </StackPanel>
            </DockPanel>
@@ -194,7 +201,7 @@
      </DockPanel>
      <StackPanel x:Name="NoPackage" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
       <TextBlock Text="无法读取 DLC" FontWeight="SemiBold" FontSize="19" TextAlignment="Center"/>
-      <TextBlock Text="请选择本机的世界树.dlc，或将它放在工坊程序旁。发行包不含手游数据。请同时核对端游目录和版本。" TextWrapping="Wrap" Margin="0,10" TextAlignment="Center"/>
+      <TextBlock Text="请核对端游目录和版本。数据包缺失时，可选择便携包中的世界树.dlc，或返回主窗口，在“在线更新”中点“获取最新 DLC”。" TextWrapping="Wrap" Margin="0,10" TextAlignment="Center"/>
       <TextBox x:Name="LoadError" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="110" Background="Transparent" BorderThickness="0"
                Foreground="#945319" VerticalScrollBarVisibility="Auto" TextAlignment="Center"/>
       <Button Content="预览恢复端游原表" HorizontalAlignment="Center" Margin="0,12,0,0" Click="PreviewReset"/>
@@ -204,7 +211,7 @@
    <DockPanel x:Name="Review" Visibility="Collapsed">
     <TextBlock DockPanel.Dock="Top" x:Name="ReviewTitle" FontSize="24" FontWeight="Bold"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,9,0,12" Foreground="#945319" TextWrapping="Wrap"
-               Text="世界树只读展示使用安装目录的共享配置，影响此安装下的所有账号。不会解锁出战或修改存档，游戏内展示待实测。"/>
+               Text="世界树配置影响此安装下的所有账号。请先备份存档，核对出战、挂树与端游改编效果，再确认写入。"/>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
      <Button x:Name="ConfirmButton" DockPanel.Dock="Right" Click="Commit" IsEnabled="{Binding IsChecked, ElementName=Consent}"
              Margin="10,0,0,0" Background="#11766A" Foreground="White"/>

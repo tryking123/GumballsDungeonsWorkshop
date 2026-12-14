@@ -58,13 +58,29 @@ try {
     [IO.File]::WriteAllText($manifest, $validManifest)
     [IO.File]::WriteAllText("$game/slime.exe", '')
     $target = 'src/game/csv/talent_pos.luac'
-    foreach ($file in $target, 'src/game/ui/form/talent/UITalentMain.luac', 'src/game/logic/module/TalentM.luac',
-            'layout/talent/TalentItem.csb', 'layout/talent/TalentMain.csb', 'fonts/simhei.ttf') {
+    $type = [Workshop.Infrastructure.DlcSession]
+    $static = [Reflection.BindingFlags]'NonPublic,Static'
+    $instance = [Reflection.BindingFlags]'NonPublic,Instance'
+    # 使用正式代码的摘要清单，兼容已挂载个人技能与出战携带的端游表。
+    $dependencies = @($target, 'src/game/csv/skill.luac', 'src/game/csv/pet.luac',
+        'src/game/csv/item.luac', 'src/game/csv/property.luac', 'src/game/csv/equip.luac',
+        'src/game/loc/csv_loc_zh.luac', 'src/game/loc/skill_loc_zh.luac', 'src/game/loc/localization.luac',
+        'src/game/ui/form/hero/UIHeroAttrib.luac')
+    $dependencies += $type.GetField('Dependencies', $static).GetValue($null).Item1
+    $stack = $type.Assembly.GetType('Workshop.Infrastructure.StackRuntime')
+    foreach ($group in 'Modules','BookModules','SlashModules','ActionModules') {
+        $dependencies += $stack.GetField($group, $static).GetValue($null).Item1
+    }
+    $carry = $type.Assembly.GetType('Workshop.Infrastructure.RoleBattleItemsRuntime')
+    $dependencies += $carry.GetField('Modules', $static).GetValue($null).Item1 | ForEach-Object { "src/$_" }
+    $growth = $type.Assembly.GetType('Workshop.Infrastructure.EquipmentGrowthRuntime')
+    $dependencies += $growth.GetField('Modules', $static).GetValue($null).Item1 | ForEach-Object { "src/$_" }
+    $dependencies += "src/" + $growth.GetField('ItemModule', $static).GetValue($null).Item1
+    foreach ($file in ($dependencies | Sort-Object -Unique)) {
         $null = [IO.Directory]::CreateDirectory((Split-Path -Parent "$game/$file"))
         [IO.File]::WriteAllBytes("$game/$file", [IO.File]::ReadAllBytes((Join-Path $GameDirectory $file)))
     }
 
-    $type = [Workshop.Infrastructure.DlcSession]
     $table = "$game/$target"
     $original = [IO.File]::ReadAllBytes($table)
     $session = $type::Open($game, $PackagePath)
@@ -101,6 +117,17 @@ try {
     Assert-DlcCheck ($preview.Summary.Contains('混乱之灵') -and $session.Imported.Count -eq 0 -and
         [Linq.Enumerable]::SequenceEqual[byte]($original, [IO.File]::ReadAllBytes($table))) '预览遗漏条目或提前修改了导入状态。'
     Assert-DlcCheck ([Linq.Enumerable]::SequenceEqual[byte]($first, (Read-DlcPreviewBytes $session.Preview($ids)))) '重复预览字节不一致。'
+    $mount = $type.GetField('mount', $instance).GetValue($session)
+    $read = $mount.GetType().GetMethod('Read', $instance)
+    $render = $mount.GetType().GetMethod('Render', $instance)
+    $roles = $read.Invoke($mount, @(,$first))
+    $legacy = $render.Invoke($mount, @($roles, $true))
+    [IO.File]::WriteAllBytes($table, $legacy)
+    $old = $type::Open($game, $PackagePath)
+    Assert-DlcCheck ($old.NeedsUpgrade -and $old.Imported.SetEquals($ids) -and
+        [Linq.Enumerable]::SequenceEqual[byte]($first, (Read-DlcPreviewBytes $old.Preview([int[]]@())))) '旧图鉴升级与重新导入不一致。'
+    $locked = [Workshop.Infrastructure.EditSession]::new($game,'talent_pos',$PackagePath)
+    Assert-DlcCheck (!$locked.Table -and $locked.ParseError.Contains('升级')) '没有阻止编辑旧图鉴。'
     [IO.File]::WriteAllBytes($table, $first)
     Assert-DlcRejection { $session.Preview([int[]]@(422)) } '原件变化后仍允许旧会话预览。' ([IO.IOException])
     $again = $type::Open($game, $PackagePath)
@@ -110,7 +137,7 @@ try {
     Assert-DlcCheck ($again.MissingImages -eq 12 -and
         [Linq.Enumerable]::SequenceEqual[byte]($first, (Read-DlcPreviewBytes $again.PreviewRepair()))) '缺图检测或仅补图预览不正确。'
     $more = Read-DlcPreviewBytes $again.Preview([int[]]@(334,105,106,422,105))
-    Assert-DlcCheck ([Text.Encoding]::UTF8.GetString($more).Contains('--[[WSDLC1:334,333,335,9,105,106,422]]')) '未按导入顺序追加并去重。'
+    Assert-DlcCheck (($read.Invoke($mount, @(,$more)).Id -join ',') -eq '334,333,335,9,105,106,422') '未按导入顺序追加并去重。'
     [IO.File]::WriteAllBytes($table, $more)
     $next = $type::Open($game, $PackagePath)
     Assert-DlcCheck ($next.Imported.SetEquals([int[]]@($ids + 105,106,422)) -and
@@ -119,6 +146,69 @@ try {
     [IO.File]::WriteAllBytes($table, $all)
     Assert-DlcCheck ($type::Open($game, $PackagePath).Imported.SetEquals([int[]]$heroes.Id)) '全量追加复读失败。'
     Assert-DlcCheck (!(Get-ChildItem -LiteralPath "$game/images" -Recurse -File)) '预览提前安装了图片。'
+
+    $edit = [Workshop.Infrastructure.EditSession]::new($game,'talent_pos',$PackagePath)
+    Assert-DlcCheck ($edit.Table.Entries.Count -eq 264 -and
+        [Linq.Enumerable]::SequenceEqual[byte]($all, $edit.Table.Render())) "本地编辑无法无损复读。$($edit.ParseError)"
+    Assert-DlcRejection { $edit.Preview($null) } '允许无变更的编辑。' ([InvalidOperationException])
+    # 逐个检查生成的效果槽。技能名称和说明无法证明已接入端游结算。
+    $rules = $type.Assembly.GetType('Workshop.Infrastructure.DlcSkills').GetMethod('Fields', $static)
+    $native = $extra = $outside = $endless = 0
+    foreach ($hero in $heroes) {
+        $row = $rules.Invoke($null, @($hero))
+        Assert-DlcCheck ($row -match 'specialProps=\{"prop\(|nativeSpecial=[1-9]|energyRule=[1-9]') "角色 $($hero.Id) 的专属没有结算规则。"
+        if ($row.Contains('endless=true')) { $endless++ }
+        if ($row.Contains('talentProps={"prop(')) { $native++ }
+        elseif ($row.Contains('talentExtra={{')) { $extra++ }
+        elseif ($row.Contains('无挂树属性')) { $outside++ }
+        else { throw "角色 $($hero.Id) 的天赋缺少属性或范围说明。" }
+        if ($hero.TalentText -match '签到|扫荡|设置头像') {
+            Assert-DlcCheck ($row.Contains('talentProps={}') -and $row.Contains('talentExtra={}')) "角色 $($hero.Id) 不应发放奖励。"
+        }
+        if ($hero.Id -eq 29) {
+            Assert-DlcCheck ($row.Contains('prop(200,attack,6,') -and $row.Contains('prop(200,magic,6,') -and
+                !$row.Contains('prop(78,1511,')) '塔罗牌应保留攻击魔力，不增加开罐奖励。'
+        }
+    }
+    Assert-DlcCheck ($native -eq 174 -and $extra -eq 42 -and $outside -eq 48 -and $endless -eq 60) '天赋覆盖数量与玩法范围不符。'
+    foreach ($entry in $edit.Table.Entries) {
+        $values = @($entry.Fields)
+        Assert-DlcCheck ($entry.Description -notmatch '未适配|使用满级效果' -and
+            $values[3].Options.Count -eq 161 -and $values[4].Options.Count -eq 161 -and
+            $values[3].SelectedHint -and $values[4].SelectedHint) "$($entry.Title) 的天赋或专属不完整。"
+    }
+    $avalon = $edit.Table.Entries | Where-Object Title -Like '*DLC 165'
+    Assert-DlcCheck ($avalon.Description.Contains('无挂树属性') -and $avalon.Description.Contains('豹袭') -and
+        @($avalon.Fields)[4].Value.Contains('机甲强化')) '阿瓦隆专属或挂树说明缺失。'
+    $fields = @{}
+    foreach ($field in $avalon.Fields) { $fields[$field.Label] = $field }
+    $fields.攻击.Value = '-1'
+    Assert-DlcRejection { $edit.Preview($null) } '允许非法属性。'
+    $fields.攻击.Value = '77'
+    $fields.挂树天赋.Value = '关闭'
+    $fields.主系.Value = '魔法系'
+    $fields.所属阵营.Value = '深渊的咆哮'
+    $fields.专属技能.Value = '非法编号'
+    Assert-DlcRejection { $edit.Preview($null) } '允许非法技能。'
+    $fields.专属技能.Value = $fields.专属技能.Options[1]
+    $fields.天赋.Value = $fields.天赋.Options[1]
+    $summary = $edit.Preview($null).Summary
+    Assert-DlcCheck ($summary.Contains('攻击  1 → 77') -and $summary.Contains('开启 → 关闭') -and
+        $summary.Contains('战斗系 → 魔法系') -and $summary.Contains($fields.专属技能.Value)) '编辑预览缺少变更明细。'
+    $changed = $edit.Table.Render()
+    [IO.File]::WriteAllBytes($table, $changed)
+    Assert-DlcRejection { $edit.Preview($null) } '文件变化后仍允许老草稿预览。' ([IO.IOException])
+    $edited = [Workshop.Infrastructure.EditSession]::new($game,'talent_pos',$PackagePath)
+    $verified = $edited.Table.Entries | Where-Object Title -EQ $avalon.Title
+    Assert-DlcCheck (($verified.Fields.Original -join '|') -ceq ($avalon.Fields.Value -join '|')) '编辑结果复读不一致。'
+    foreach ($field in $verified.Fields) { $field.Value = $fields[$field.Label].Original }
+    Assert-DlcCheck ([Linq.Enumerable]::SequenceEqual[byte]($all, $edited.Table.Render())) '改回默认值后未还原原始内容。'
+
+    $skillPath = "$game/src/game/csv/skill.luac"
+    $skillData = [IO.File]::ReadAllBytes($skillPath)
+    [IO.File]::WriteAllText($skillPath,'changed')
+    Assert-DlcRejection { $edited.Preview($null) } '技能表变化后仍允许旧的转配预览。' ([IO.IOException])
+    [IO.File]::WriteAllBytes($skillPath,$skillData)
 
     foreach ($index in 0, -1) {
         $bad = $all.Clone()
@@ -152,7 +242,7 @@ try {
     [IO.File]::WriteAllText($manifest, $validManifest)
     [IO.File]::WriteAllText("$game/src/game/logic/module/TalentM.luac", 'broken')
     Assert-DlcRejection { $type::Open($game, $PackagePath).Preview($ids) } '接受了错误的世界树依赖。'
-    'DLC 四阵营、模糊搜索、追加预览、全量复读、图片修复预览与异常校验通过。未调用写入接口或运行游戏。'
+    'DLC 四阵营 264 名、旧图鉴升级、追加、属性与技能转配、挂树开关、图片修复预览及异常校验通过。未调用写入接口或运行游戏。'
 }
 finally {
     $folder = Get-Item -LiteralPath $scratch.FullName -Force

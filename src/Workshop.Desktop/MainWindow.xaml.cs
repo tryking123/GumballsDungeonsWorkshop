@@ -83,6 +83,9 @@ public partial class MainWindow : Window
     private void Feedback(object sender, RoutedEventArgs e) =>
         new FeedbackWindow(OnlineUpdates.CurrentVersion) { Owner = this }.ShowDialog();
 
+    private void OpenLogs(object sender, RoutedEventArgs e) =>
+        new LogWindow { Owner = this }.ShowDialog();
+
     private async void Browse(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "选择不思议迷宫安装目录（slime）" };

@@ -7,13 +7,15 @@ using Workshop.Infrastructure;
 
 namespace Workshop.Desktop;
 
-/// <summary>从本地数据包选取世界树展示项，按本次重新读取的配置标记已导入角色。</summary>
+/// <summary>管理 DLC 导入、图鉴升级和已导入队员的编辑入口。</summary>
 public partial class DlcWindow : Window
 {
-    private sealed class HeroRow(DlcHero hero, bool imported) : INotifyPropertyChanged
+    private sealed class HeroRow(DlcHero hero, bool imported, string scope, bool legacy) : INotifyPropertyChanged
     {
         public DlcHero Hero { get; } = hero;
         public bool Imported { get; } = imported;
+        public string EffectScope { get; } = scope;
+        public bool Editable => Imported && !legacy;
         public bool Available => !Imported;
         public bool Picked
         {
@@ -29,7 +31,9 @@ public partial class DlcWindow : Window
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
-    private const string Scope = "只向端游世界树追加只读展示，不解锁出战。游戏内表现待实测。可跨阵营勾选。";
+    private string Scope => session?.NeedsUpgrade == true
+        ? "检测到旧版图鉴。点击“预览升级”保留原名单并接入出战和挂树，也可同时勾选新角色。"
+        : "支持跨阵营勾选。导入后可在本地编辑调整队员。请核对每名角色的端游效果，战斗和续局需实测。";
     private readonly string root;
     private string? packagePath;
     private DlcSession? session;
@@ -70,6 +74,9 @@ public partial class DlcWindow : Window
 
     private async void Reload(object sender, RoutedEventArgs e) => await ReadPackage();
 
+    private void OpenLogs(object sender, RoutedEventArgs e) =>
+        new LogWindow { Owner = this }.ShowDialog();
+
     private async Task ReadPackage(string? result = null)
     {
         SetBusy("正在核对本地数据包和端游配置…");
@@ -87,7 +94,7 @@ public partial class DlcWindow : Window
             packagePath = current.PackagePath;
             Package.Text = packagePath;
             Totals.Text = $"世界树  ·  共 {current.Heroes.Count} 名，已导入 {current.Imported.Count} 名";
-            rows = current.Heroes.Select(h => new HeroRow(h, current.Imported.Contains(h.Id))
+            rows = current.Heroes.Select(h => new HeroRow(h, current.Imported.Contains(h.Id), current.EffectScope(h), current.NeedsUpgrade)
                 { Picked = picked.Contains(h.Id) }).ToArray();
             NoPackage.Visibility = Visibility.Collapsed;
             Browser.Visibility = Visibility.Visible;
@@ -198,14 +205,25 @@ public partial class DlcWindow : Window
         SelectPage.IsEnabled = page.Any(r => r.Available);
         SelectPage.Content = SelectPage.IsEnabled && !page.Any(r => r.Available && !r.Picked)
             ? "取消当前全选" : "全选当前结果";
-        ImportButton.Content = $"预览导入 ({selected})";
-        ImportButton.IsEnabled = ClearSelected.IsEnabled = selected > 0;
+        var upgrade = session?.NeedsUpgrade == true;
+        ImportButton.Content = upgrade ? (selected > 0 ? $"升级并导入 ({selected})" : "预览升级") : $"预览导入 ({selected})";
+        ImportButton.IsEnabled = selected > 0 || upgrade;
+        ClearSelected.IsEnabled = selected > 0;
     }
 
     private async void PreviewImport(object sender, RoutedEventArgs e)
     {
         int[] ids = rows.Where(r => r.Picked).Select(r => r.Hero.Id).ToArray();
-        if (ids.Length > 0) await Preview($"导入 {ids.Length} 名冈布奥", s => s.Preview(ids));
+        if (session?.NeedsUpgrade == true) await Preview("升级世界树名单", s => s.Preview(ids));
+        else if (ids.Length > 0) await Preview($"导入 {ids.Length} 名冈布奥", s => s.Preview(ids));
+    }
+
+    private async void EditHero(object sender, RoutedEventArgs e)
+    {
+        if (Heroes.SelectedItem is not HeroRow { Editable: true } row || session == null) return;
+        new EditorWindow(root, "talent_pos", session.PackagePath, $"{row.Hero.Name}  ·  DLC {row.Hero.Id}")
+            { Owner = this }.ShowDialog();
+        await ReadPackage();
     }
 
     private async void PreviewRestore(object sender, RoutedEventArgs e)

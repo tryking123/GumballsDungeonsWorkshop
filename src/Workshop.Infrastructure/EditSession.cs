@@ -11,6 +11,7 @@ public sealed class EditSession
     private readonly string key;
     private readonly byte[] original;
     private readonly PetSkillPicker? skills;
+    private readonly DlcSession? dlc;
     public IReadOnlySet<string> CustomSkills => skills?.Custom ?? [];
     public string LibraryNotice => skills?.Notice ?? "";
     public bool NeedsRuntimeUpgrade => skills?.Table.NeedsRuntimeUpgrade == true;
@@ -28,7 +29,9 @@ public sealed class EditSession
     public string? ParseError { get; }
     public string Fingerprint => Describe(original);
 
-    public EditSession(string root, string key)
+    public EditSession(string root, string key) : this(root, key, null) { }
+
+    public EditSession(string root, string key, string? packagePath)
     {
         this.root = root;
         this.key = key;
@@ -36,6 +39,14 @@ public sealed class EditSession
         original = Files.Read();
         try
         {
+            if (key == "talent_pos")
+            {
+                dlc = new(root, packagePath, original);
+                Table = dlc.Editor();
+                if (!Table.Render().AsSpan().SequenceEqual(original))
+                    throw new InvalidDataException("DLC 配置无法无损还原。");
+                return;
+            }
             if (key == "pet") skills = new(root, new LocalFiles(root, "skill").Read());
             Table = Parse(original, skills);
         }
@@ -82,6 +93,13 @@ public sealed class EditSession
 
     public PendingEdit Preview(LocalBackup? backup)
     {
+        if (key == "talent_pos")
+        {
+            if (dlc == null) throw new InvalidDataException("请在 DLC 导入中重新选择数据包或恢复原表。");
+            var preview = backup != null ? dlc.PreviewRestore(backup) :
+                dlc.PreviewEdit(Table?.Render() ?? throw new InvalidDataException(ParseError));
+            return new(preview.Summary, preview.Apply);
+        }
         var updated = backup != null ? Files.ReadBackup(backup)
             : Table?.Render() ?? throw new InvalidOperationException("请选择要恢复的快照。");
         bool same = original.AsSpan().SequenceEqual(updated);

@@ -12,7 +12,7 @@ public sealed record LocalBackup(string Display, string Path);
 public sealed class LocalFiles
 {
     private const string App = "3112010";
-    private const string Build = "25202915";
+    internal const string Build = "25202915";
     private const int MaxSize = 64 * 1024 * 1024;
     private const string Stamp = "yyyyMMdd-HHmmss-fffffff";
     private static readonly Regex BackupName = new(
@@ -272,7 +272,7 @@ public sealed class LocalFiles
         return path;
     }
 
-    private static void WriteNew(string path, byte[] data)
+    internal static void WriteNew(string path, byte[] data)
     {
         CheckPath(Path.GetDirectoryName(path)!);
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -329,7 +329,7 @@ public sealed class LocalFiles
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
-    private static void CheckPath(string path, bool allowMissing = false)
+    internal static void CheckPath(string path, bool allowMissing = false)
     {
         if (Path.GetDirectoryName(path) is { } parent) CheckPath(parent, allowMissing);
         try

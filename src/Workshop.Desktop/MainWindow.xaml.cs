@@ -52,6 +52,18 @@ public partial class MainWindow : Window
     private void CreateContent(object sender, RoutedEventArgs e) =>
         new CreationWindow(model.Root) { Owner = this }.ShowDialog();
 
+    private void OpenDlc(object sender, RoutedEventArgs e)
+    {
+        if (model.Root.Length == 0)
+        {
+            MessageBox.Show(this, "请先选择 Steam 游戏安装目录。");
+            return;
+        }
+        var window = new DlcWindow(model.Root) { Owner = this };
+        window.Resources.MergedDictionaries.Add(Resources);
+        window.ShowDialog();
+    }
+
     private void BrowseTemplates(object sender, RoutedEventArgs e)
     {
         var window = new BuiltInTemplatesWindow { Owner = this };

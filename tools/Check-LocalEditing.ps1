@@ -86,7 +86,7 @@ foreach ($entry in $s.Table.Entries) {
 Check ($slots -eq 113) '原有特殊效果或公式未全部开放'
 Check ($s.Preview($null).Summary.Contains('工坊内置的计数逻辑')) '预览缺少套装规则说明'
 $changed = $s.Table.Render()
-$suits = $parseSuit.Invoke($s, @(,$changed))
+$suits = $parseSuit.Invoke($s, [object[]]@($changed, $null))
 foreach ($entry in $suits.Entries) {
     Check ($entry.Fields[0].Value -eq '1' -and $entry.Fields[1].Value -eq '穿戴 + 背包') '套装规则复读失败'
     $entry.Fields[0].Value = $originals[$entry.Title]
@@ -99,7 +99,7 @@ foreach ($entry in $suits.Entries) {
 Check ([Linq.Enumerable]::SequenceEqual[byte]($source, $suits.Render())) '还原全部效果和触发条件后套装文件不一致'
 $changed[-1] = $changed[-1] -bxor 1
 $rejected = $false
-try { $null = $parseSuit.Invoke($s, @(,$changed)) }
+try { $null = $parseSuit.Invoke($s, [object[]]@($changed, $null)) }
 catch { $rejected = $true }
 Check $rejected '未拒绝未知套装逻辑'
 

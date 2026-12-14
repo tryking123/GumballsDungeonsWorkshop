@@ -31,7 +31,7 @@ public sealed class LocalFiles
         this.root = LocalPath(root);
         save = IsAccount(key);
         if (!save && key is not ("pet" or "skill" or "camp" or "item" or "property" or "equip"
-            or "pet_certificate" or "pet_food" or "monster" or "suit"))
+            or "pet_certificate" or "pet_food" or "monster" or "suit" or "talent_pos"))
             throw new ArgumentException("不支持此文件类型。", nameof(key));
         Target = save ? Path.Combine(SaveRoot, key, "gumball.txt")
             : Path.Combine(this.root, "src", "game", "csv", key + ".luac");
@@ -66,20 +66,39 @@ public sealed class LocalFiles
     {
         if (folder is not ("item" or "item_small") || id is < EquipmentIconFiles.FirstIcon or > EquipmentIconFiles.LastIcon)
             throw new InvalidDataException("装备图标路径不受支持。");
+        return CheckImage(folder, id.ToString(CultureInfo.InvariantCulture), png);
+    }
+
+    internal string CheckDlcImage(DlcImage image)
+    {
+        if (Path.GetFileName(Target) != "talent_pos.luac"
+            || image.Folder is not ("hero" or "hero_anima" or "skill"))
+            throw new InvalidDataException("不支持此 DLC 图片目标。");
+        return CheckImage(image.Folder, image.Stem, image.Bytes);
+    }
+
+    private string CheckImage(string folder, string stem, byte[] png)
+    {
         CheckInstallation();
         string directory = Path.Combine(root, "images", folder);
         CheckPath(directory);
-        string path = Path.Combine(directory, id.ToString(CultureInfo.InvariantCulture) + ".png");
+        string path = Path.Combine(directory, stem + ".png");
         CheckPath(path, allowMissing: true);
         if (Path.Exists(path) && (!File.Exists(path) || !ReadFile(path).AsSpan().SequenceEqual(png)))
-            throw new IOException($"装备图标编号 {id} 已被占用，请另选图片。\n{path}");
+            throw new IOException($"图片位置已被其他内容占用。\n{path}");
         return path;
     }
 
-    internal void InstallGeneratedIcon(string folder, int id, byte[] png)
+    internal void InstallGeneratedIcon(string folder, int id, byte[] png) =>
+        InstallImage(() => CheckGeneratedIcon(folder, id, png), png);
+
+    internal void InstallDlcImage(DlcImage image) =>
+        InstallImage(() => CheckDlcImage(image), image.Bytes);
+
+    private void InstallImage(Func<string> check, byte[] png)
     {
         CheckOffline();
-        string path = CheckGeneratedIcon(folder, id, png);
+        string path = check();
         if (File.Exists(path))
         {
             RequireMatch(png, ReadFile(path));
@@ -91,9 +110,9 @@ public sealed class LocalFiles
         {
             RequireMatch(png, ReadFile(temp));
             CheckOffline();
-            CheckGeneratedIcon(folder, id, png);
+            check();
             try { File.Move(temp, path); }
-            catch (IOException) when (File.Exists(path)) { CheckGeneratedIcon(folder, id, png); }
+            catch (IOException) when (File.Exists(path)) { check(); }
             RequireMatch(png, ReadFile(path));
         }
         finally
@@ -161,7 +180,8 @@ public sealed class LocalFiles
     }
 
     /// <summary>恢复和编辑都先保存当前版本。角色档只接受同目标备份的完整内容。</summary>
-    internal string Apply(byte[] original, byte[] updated, Action<byte[]> validate, LocalBackup? backup = null)
+    internal string Apply(byte[] original, byte[] updated, Action<byte[]> validate, LocalBackup? backup = null,
+        Action? prepare = null)
     {
         CheckOffline();
         if (updated.Length is 0 or > MaxSize || original.AsSpan().SequenceEqual(updated))
@@ -178,6 +198,7 @@ public sealed class LocalFiles
         string displaced = temp + ".old";
         try
         {
+            prepare?.Invoke();
             WriteNew(temp, updated);
             try
             {
@@ -277,7 +298,7 @@ public sealed class LocalFiles
         return new FileStream(path, FileMode.Open, FileAccess.Read, share);
     }
 
-    private static byte[] ReadFile(string path)
+    internal static byte[] ReadFile(string path)
     {
         using var file = OpenRead(path);
         return ReadBytes(file);

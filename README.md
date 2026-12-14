@@ -2,11 +2,15 @@
 
 面向 Steam 版《不思议迷宫》的开源 Windows 11 x64 工具。
 
-[下载 1.2.2 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.2.2) · [版本记录](版本记录/README.md) · [玩家说明](packaging/使用说明.txt)
+[下载 1.2.3 便携版](https://github.com/tryking123/GumballsDungeonsWorkshop/releases/tag/v1.2.3) · [版本记录](版本记录/README.md) · [玩家说明](packaging/使用说明.txt)
 
 解压后双击 `GumballsWorkshop.exe`。可自动查找游戏、分类搜索、预览标准图片和试听音频。[鸣钟序幕](docs/images/prelude.png)可以自动播放，点击展开本段，再点击进入下一段。主窗口左下角可检查正式版更新，或预览反馈并通过 GitHub 网页提交。
 
 当前源码支持同账号当前档快照和恢复，以及冈布奥、技能、阵营、道具使用效果、单件装备和套装属性、地图怪物与 Boss 编辑。**本地编辑仅支持 Steam 构建 25202915，不能直接修改角色余额和星级。** 操作、风险与实测范围见[本地编辑说明](docs/local-editing.md)。
+
+[DLC 导入](docs/dlc-import.md)可按四个阵营浏览 264 名手游新增冈布奥，按角色、天赋或专属技能名称模糊搜索，跨页勾选后追加到端游世界树。已导入的角色保留在列表中并标记“已导入”。采用静态头像和详情大图，五星、满级证书和满档技能仅供查看，不解锁出战。世界树显示和点击详情尚未在游戏内验收。
+
+**发行包不含手游数据。** 使用此功能需另备与手游 M143679 匹配的本机数据包 `世界树.dlc`，放在 `GumballsWorkshop.exe` 旁或点击“选择数据包”。工坊不支持直接导入 APK。
 
 本项目是社区项目，与游戏开发商、发行商及 Valve 无官方关联。仓库保存本项目代码、文档及经授权的社区模板和素材，不收录游戏安装文件、提取的游戏资源、存档或用户数据。
 

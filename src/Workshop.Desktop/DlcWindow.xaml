@@ -51,6 +51,11 @@
   <ProgressBar x:Name="Busy" DockPanel.Dock="Bottom" Height="3" IsIndeterminate="True" Visibility="Hidden"/>
   <Grid x:Name="Surface" Margin="0,0,0,5">
    <DockPanel x:Name="Catalog">
+    <TabControl DockPanel.Dock="Top" x:Name="DlcKind" SelectionChanged="SwitchKind" Margin="0,0,0,10"
+                BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource Camp}">
+     <TabItem Header="　世界树　"/>
+     <TabItem Header="　地图导入　"/>
+    </TabControl>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
       <Button x:Name="RepairButton" Visibility="Collapsed" Click="PreviewRepair" Margin="0,0,8,0" Background="#F7E9CF" Foreground="#824D15"/>
@@ -82,6 +87,53 @@
      </DockPanel>
     </Border>
     <Grid>
+     <Grid x:Name="MapBrowser" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+      <Border Background="White" CornerRadius="10" Padding="14" Margin="0,0,12,0">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="搜索地图、怪物、机制或 DP" Style="{StaticResource Hint}"/>
+        <TextBox x:Name="MapSearch" DockPanel.Dock="Top" TextChanged="FilterMaps" Padding="8,6" Margin="0,7,0,10"
+                 AutomationProperties.Name="搜索地图"/>
+        <Button x:Name="PickMaps" DockPanel.Dock="Bottom" Click="PickMapPage" Margin="0,8,0,0"/>
+        <ListBox x:Name="MapList" SelectionChanged="SelectMap" HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="地图列表">
+         <ListBox.ItemTemplate>
+          <DataTemplate>
+           <DockPanel Margin="3,6">
+            <CheckBox IsChecked="{Binding Picked}" IsEnabled="{Binding Info.Selectable}" Click="PickMap" VerticalAlignment="Center"
+                      AutomationProperties.Name="{Binding Info.Name}" Margin="0,0,8,0"/>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Info.Status}" Foreground="#11766A" VerticalAlignment="Center" FontSize="13"/>
+            <StackPanel>
+             <TextBlock Text="{Binding Info.Title}" FontSize="15" FontWeight="SemiBold"/>
+             <TextBlock Text="{Binding Info.Category}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+            </StackPanel>
+           </DockPanel>
+          </DataTemplate>
+         </ListBox.ItemTemplate>
+        </ListBox>
+       </DockPanel>
+      </Border>
+      <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="18">
+       <Grid>
+        <TextBlock x:Name="MapPrompt" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Foreground="#54707A"/>
+        <ScrollViewer x:Name="MapDetails" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+         <StackPanel Margin="0,0,12,0">
+          <DockPanel>
+           <Button DockPanel.Dock="Right" Content="本地编辑" Click="EditMap" Visibility="{Binding Imported, Converter={StaticResource ShowFlag}}"/>
+           <TextBlock Text="{Binding Name}" FontSize="23" FontWeight="Bold"/>
+          </DockPanel>
+          <TextBlock Text="{Binding Location}" TextWrapping="Wrap" Style="{StaticResource Hint}" Margin="0,5,0,8"/>
+          <TextBlock Text="特殊机制" FontWeight="SemiBold" Foreground="#11766A" Margin="0,8,0,6"/>
+          <TextBlock Text="{Binding Mechanic}" TextWrapping="Wrap" LineHeight="23"/>
+          <TextBlock Text="怪物与首领" FontWeight="SemiBold" Foreground="#11766A" Margin="0,16,0,6"/>
+          <TextBlock Text="{Binding Enemies}" TextWrapping="Wrap" LineHeight="23"/>
+          <TextBlock Text="DP 目标与达成条件" FontWeight="SemiBold" Foreground="#11766A" Margin="0,16,0,6"/>
+          <TextBlock Text="{Binding Goals}" TextWrapping="Wrap" LineHeight="23"/>
+         </StackPanel>
+        </ScrollViewer>
+       </Grid>
+      </Border>
+     </Grid>
      <DockPanel x:Name="Browser" IsEnabled="False">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
        <Border DockPanel.Dock="Right" Width="280" Background="White" CornerRadius="8" Padding="10,3" Margin="14,0,0,0">
@@ -211,7 +263,7 @@
    <DockPanel x:Name="Review" Visibility="Collapsed">
     <TextBlock DockPanel.Dock="Top" x:Name="ReviewTitle" FontSize="24" FontWeight="Bold"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,9,0,12" Foreground="#945319" TextWrapping="Wrap"
-               Text="世界树配置影响此安装下的所有账号。请先备份存档，核对出战、挂树与端游改编效果，再确认写入。"/>
+               Text="DLC 配置影响此安装下的所有账号。请先结束探索并备份存档，核对端游改编效果，再确认写入。"/>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
      <Button x:Name="ConfirmButton" DockPanel.Dock="Right" Click="Commit" IsEnabled="{Binding IsChecked, ElementName=Consent}"
              Margin="10,0,0,0" Background="#11766A" Foreground="White"/>

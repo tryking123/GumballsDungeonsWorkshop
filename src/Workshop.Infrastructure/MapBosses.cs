@@ -17,7 +17,7 @@ internal static class MapBosses
 {
     private const string Prefix = "([\"wigjj,sv\"]=";
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private static readonly Regex Rule = new("""\["srsp,bkif"\]="vkrtfdr,([^"]+)""");
+    private static readonly Regex Rule = new("""\["srsp,bkif"\]="(?:vkrtfdr|fvfr),([^"]+)""");
 
     public static EditTable Open(string root, byte[] bytes)
     {
@@ -30,8 +30,8 @@ internal static class MapBosses
         string localization = Localization(root);
         var words = Regex.Matches(localization, """\["(ydrjpfb|vkrtfdr,gbfg|jesii),([0-9]+),9"\]="([^"]*)""")
             .ToDictionary(m => (m.Groups[1].Value, m.Groups[2].Value), m => Decode(m.Groups[3].Value));
-        var maps = References(root, words);
-        var skills = new MonsterSkills(root, rows.Where(row => Rule.IsMatch(row)), words, localization);
+        var maps = References(root, words, out var areas);
+        var skills = new MonsterSkills(root, rows.Where(row => row.Contains("[\"srsp,bkif\"]=\"vkrtfdr,")), words, localization);
         var drops = new MonsterDrops(root, rows);
         var entries = new List<(int Id, EditEntry Entry)>();
         var edits = new Dictionary<int, List<MonsterToken>>();
@@ -39,10 +39,13 @@ internal static class MapBosses
         {
             string row = rows[i];
             var rule = Rule.Match(row);
-            if (!rule.Success) continue; // 伊甸等其他模式保持原样。
+            if (!rule.Success) continue;
             int end = row.IndexOf('\n');
             if (end < 1) throw new InvalidDataException("怪物编号缺失。");
             string id = row[..end].Replace("f2", "333");
+            bool eden = rule.Value.Contains("\"fvfr,");
+            var mapIds = areas.GetValueOrDefault(id)?.Order().ToArray() ?? [];
+            if (eden && !mapIds.Contains(1011)) continue;
             if (!int.TryParse(Decode(id), out int number)) throw new InvalidDataException("怪物编号无效。");
             string title = words.GetValueOrDefault(("ydrjpfb", id), "怪物（无中文名）") + $"  ·  {number}";
             string info = "未找到直接关联的地图。";
@@ -56,9 +59,9 @@ internal static class MapBosses
             info += "\n地图按静态引用列出。同一编号的改动影响所有引用它的地图，楼层和特殊机制可能改变实战数值。";
             info += "\n" + MonsterStats.Read(row, rule.Groups[1], tokens);
             int skillStart = tokens.Count;
-            info += "\n" + skills.Read(row, tokens);
+            info += "\n" + (eden ? "伊甸主题的技能与掉落由端游控制。" : skills.Read(row, tokens));
             int dropStart = tokens.Count;
-            info += "\n" + drops.Read(row, tokens);
+            if (!eden) info += "\n" + drops.Read(row, tokens);
             for (int t = 0; t < tokens.Count; t++)
                 foreach (var field in tokens[t].Fields)
                     field.Group = t < skillStart ? "基础与成长" : t < dropStart ? "技能" : "掉落与包裹";
@@ -66,13 +69,14 @@ internal static class MapBosses
             if (fields.Any(f => !f.IsValid)) throw new InvalidDataException($"{title} 含有无效的怪物配置。");
             entries.Add((number, new EditEntry(title, info.TrimEnd(), fields)
             {
-                IsBoss = rule.Groups[1].Value is "xdjj" or "jw,xdjj"
+                IsBoss = rule.Groups[1].Value is "xdjj" or "jw,xdjj",
+                MapIds = mapIds, Section = MapSection.Enemy
             }));
             tokens.Sort((a, b) => a.Start.CompareTo(b.Start));
             edits.Add(i, tokens);
         }
-        if (entries.Count != 3789 || Hash(Render(mask: true)) !=
-            "bba37ded66c79053c6d871425fbea83601e39cf35ccfc3a4f395fa1070cbac57")
+        if (entries.Count != 3972 || Hash(Render(mask: true)) !=
+            "6f71edc37b405a76289fa5baa8ce42fd11fe98c39f92fb854152603725659b29")
             throw new InvalidDataException("怪物表结构或版本不匹配。");
 
         return new(entries.OrderBy(p => p.Id).Select(p => p.Entry).ToArray(), () => Render(mask: false));
@@ -112,7 +116,7 @@ internal static class MapBosses
 
     /// <summary>按怪物编号合并地图和首领槽。仅跟随显式引用，跳过脚本公式和动态迷宫。</summary>
     private static Dictionary<string, Dictionary<string, SortedSet<int>>> References(
-        string root, Dictionary<(string, string), string> words)
+        string root, Dictionary<(string, string), string> words, out Dictionary<string, HashSet<int>> areas)
     {
         string area = Read(root, "dungeon_area", 242911, "f8db74d7fdb164a47a48f4c8fd1bc40ebb808480e1c9c110eadf6723f4f2b36c");
         string element = Read(root, "dungeon_element", 2649942, "896a458693acee3933946441e7d25d82e413374a362cbd2e93cc56f0f7de8b2a");
@@ -122,9 +126,15 @@ internal static class MapBosses
             """\(\["sv"\]=([0-9]+)\n\["rgyf"\]=[^\n]+\n\["pocf"\]=[^\n]+\n\["cgbfrp,sv"\]=([0-9]+)\n""")
             .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         var links = new Dictionary<string, Dictionary<string, SortedSet<int>>>();
+        var idsByMonster = new Dictionary<string, HashSet<int>>();
+        areas = idsByMonster;
         void Add(string id, string map, int slot = 0)
         {
-            string name = words.GetValueOrDefault(("vkrtfdr,gbfg", map), "地图");
+            int number = int.Parse(Decode(map));
+            if (!idsByMonster.TryGetValue(id, out var ids)) idsByMonster.Add(id, ids = []);
+            ids.Add(number);
+            string name = words.GetValueOrDefault(("vkrtfdr,gbfg", map),
+                DlcMapData.Catalog.FirstOrDefault(m => m.Id == number)?.Name ?? "地图");
             if (parents.TryGetValue(map, out var parent) && parent != "3" &&
                 words.TryGetValue(("vkrtfdr,gbfg", parent), out var main))
                 name = main + " / " + name;
@@ -139,7 +149,10 @@ internal static class MapBosses
         {
             var match = Regex.Match(row, """\A([0-9f]+)\n\["vkrtfdr"\]=([0-9]+)\n\["wigjj"\]=(98|5)\n""");
             if (!match.Success) continue;
-            var ids = Regex.Match(row, """\["wigjj,sv"\]=([0-9f]+|\([0-9f\n]+\))\n""");
+            // args.bonus 中的 class_id 指向掉落物。怪物身份取自 dbase。
+            int start = row.IndexOf("[\"vxgjf\"]=(", StringComparison.Ordinal);
+            if (start < 0) continue;
+            var ids = Regex.Match(row[start..], """\["wigjj,sv"\]=([0-9f]+|\([0-9f\n]+\))\n""");
             if (!ids.Success) continue; // 脚本生成的怪物没有固定编号。
             var targets = ids.Groups[1].Value.Trim('(', ')', '\n').Replace("f2", "333").Split('\n');
             if (match.Groups[3].Value == "98") elements.Add(match.Groups[1].Value, targets);

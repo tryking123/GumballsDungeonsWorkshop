@@ -15,7 +15,7 @@ internal static class MonsterStats
         ["rdbygi"] = "普通成长", ["rdbygi5"] = "普通成长（含阶位计算）",
         ["jcfwsgi"] = "特殊成长", ["xdjj"] = "首领成长", ["jw,xdjj"] = "飞艇首领成长",
         ["jeo"] = "天空战", ["jisyf"] = "冈布奥", ["jisyf5"] = "冈布奥（含阶位计算）",
-        ["gkvsfrwf"] = "观众"
+        ["gkvsfrwf"] = "观众", ["ydrjpfb"] = "伊甸主题成长"
     };
     private static readonly string[] Ordinary = [Rules["rdbygi"], Rules["jcfwsgi"]];
     private static readonly string[] Ranked = [.. Ordinary, Rules["rdbygi5"]];

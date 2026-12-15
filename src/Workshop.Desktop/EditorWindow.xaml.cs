@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,8 +11,16 @@ namespace Workshop.Desktop;
 
 public partial class EditorWindow : Window
 {
-    private enum View { All, Bosses, Monsters }
+    private enum View { All, Bosses, Monsters, Areas, Dp }
     private sealed record Source(string Name, string Key, View Scope = View.All);
+    private static readonly Source[] DlcSources =
+    [
+        new("冈布奥", "pet"),
+        new("地图与机制", "dungeon", View.Areas),
+        new("怪物", "monster", View.Monsters),
+        new("Boss", "monster", View.Bosses),
+        new("DP", "dungeon", View.Dp)
+    ];
 
     private readonly string root;
     private readonly string initial;
@@ -19,6 +28,10 @@ public partial class EditorWindow : Window
     private string? focusHero;
     private Source? active;
     private EditSession? session;
+    private EditSession? primary;
+    private EditSession? extra;
+    private bool navigating = true;
+    private bool dlcOnly;
     private IReadOnlyList<EditEntry> visibleEntries = [];
     private EditField? picking;
     private IReadOnlyDictionary<string, Creation> itemDrafts = new Dictionary<string, Creation>();
@@ -48,6 +61,11 @@ public partial class EditorWindow : Window
         optionStyle.Setters.Add(new EventSetter(ToolTipOpeningEvent, new ToolTipEventHandler(ShowOptionHint)));
         Options.ItemContainerStyle = optionStyle;
         ListSources(initial == "save");
+        dlcOnly = initial is "dungeon" or "talent_pos";
+        DlcTabs.SelectedIndex = initial == "dungeon" ? 1 : 0;
+        SyncNavigation();
+        navigating = false;
+        SwitchSource();
     }
 
     private void ListSources(bool save)
@@ -62,7 +80,9 @@ public partial class EditorWindow : Window
             new("道具 · 装备属性", "equip"),
             new("装备 · 套装属性", "suit"),
             new("地图 Boss · 属性、技能与掉落", "monster", View.Bosses),
-            new("地图怪物 · 成长、技能与掉落", "monster", View.Monsters)
+            new("地图怪物 · 成长、技能与掉落", "monster", View.Monsters),
+            new("地图 · 位置与特殊机制", "dungeon", View.Areas),
+            new("地图 · DP 目标与次数", "dungeon", View.Dp)
         };
         int saveIndex = sources.Count;
         try
@@ -88,11 +108,63 @@ public partial class EditorWindow : Window
         e.Cancel = !Surface.IsEnabled || !CanDiscard();
     }
 
-    private async void Switch(object sender, SelectionChangedEventArgs e)
+    private void SyncNavigation()
     {
-        if (Sources.SelectedItem is not Source next || active == next) return;
-        if (!CanDiscard()) { Sources.SelectedItem = active; return; }
-        Back(sender, e);
+        Kind.SelectedIndex = dlcOnly ? 1 : 0;
+        Sources.Visibility = dlcOnly ? Visibility.Collapsed : Visibility.Visible;
+        DlcTabs.Visibility = dlcOnly ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SwitchKind(object sender, SelectionChangedEventArgs e)
+    {
+        if (navigating || Kind.SelectedIndex < 0 || dlcOnly == (Kind.SelectedIndex == 1)) return;
+        navigating = true;
+        int i = Array.FindIndex(DlcSources, s => s.Key == active?.Key && s.Scope == active.Scope);
+        bool change = i >= 0 || CanDiscard();
+        if (change)
+        {
+            dlcOnly = !dlcOnly;
+            if (dlcOnly)
+            {
+                DlcTabs.SelectedIndex = i < 0 ? 0 : i;
+            }
+            else Sources.SelectedItem = Sources.Items.Cast<Source>().First(s => s.Key == active!.Key && s.Scope == active.Scope);
+        }
+        SyncNavigation();
+        navigating = false;
+        if (change) SwitchSource(confirmed: true);
+    }
+
+    private void Switch(object sender, SelectionChangedEventArgs e)
+    {
+        if (!dlcOnly && !navigating) SwitchSource();
+    }
+
+    private void SwitchDlc(object sender, SelectionChangedEventArgs e)
+    {
+        if (dlcOnly && !navigating) SwitchSource();
+    }
+
+    private async void SwitchSource(bool confirmed = false)
+    {
+        var next = dlcOnly ? DlcSources[DlcTabs.SelectedIndex] : Sources.SelectedItem as Source;
+        if (next == null || (!confirmed && next == active)) return;
+        if (primary?.Table != null && primary.Key == next.Key)
+        {
+            var previous = (Entries.SelectedItem as EditEntry)?.Title;
+            if (next.Scope != active?.Scope) Search.Clear();
+            active = next;
+            ShowEntries(primary, previous);
+            Status.Text = session?.Table?.Changed == true ? "已保留当前文件的草稿。预览包含该文件所有条目。" : ScopeNotice;
+            return;
+        }
+        if (!confirmed && !CanDiscard())
+        {
+            if (dlcOnly) DlcTabs.SelectedIndex = Array.IndexOf(DlcSources, active);
+            else Sources.SelectedItem = active;
+            return;
+        }
+        Back(this, new());
         active = next;
         await Run("正在读取…", () => LoadFile());
     }
@@ -113,7 +185,9 @@ public partial class EditorWindow : Window
     private async Task LoadFile(bool keepSelection = false)
     {
         var previous = keepSelection ? (Entries.SelectedItem as EditEntry)?.Title : null;
-        session = null;
+        session = primary = extra = null;
+        Details.IsEnabled = true;
+        EntryNotice.Visibility = Visibility.Collapsed;
         visibleEntries = [];
         Entries.ItemsSource = null;
         History.Visibility = SaveCard.Visibility = TableCard.Visibility = Visibility.Collapsed;
@@ -126,8 +200,27 @@ public partial class EditorWindow : Window
             return;
         }
         var current = await Task.Run(() => new EditSession(root, key, dlcPath));
+        string? warning = null;
+        if (key is "monster" or "pet" && current.Table != null)
+        {
+            // 搜索结果合并展示，提交与恢复始终对应选中条目所属的原表。
+            string companion = key == "monster" ? "dungeon" : "talent_pos";
+            try
+            {
+                extra = await Task.Run(() =>
+                {
+                    if (companion == "talent_pos" && !DlcSession.HasRoster(root)) return null;
+                    return new EditSession(root, companion, dlcPath);
+                });
+                warning = extra?.ParseError;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                warning = ex.Message;
+            }
+        }
         Target.Text = current.Files.Target;
-        session = current;
+        primary = session = current;
         History.Visibility = Visibility.Visible;
         RefreshBackups();
         if (current.ParseError != null)
@@ -148,18 +241,31 @@ public partial class EditorWindow : Window
             ShowEntries(current, previous ?? focusHero);
             focusHero = null;
         }
-        Status.Text = "构建 25202915  ·  写入前请退出游戏和 Steam。配置效果需在游戏中确认。";
+        Status.Text = warning != null ? $"未能合并 DLC 条目  ·  {warning}" : ScopeNotice;
     }
+
+    private string ScopeNotice => dlcOnly ? "DLC 仅筛选已导入条目，与全部页面共用配置。恢复会还原当前文件的所有条目。" :
+        "构建 25202915  ·  写入前请退出游戏和 Steam。配置效果需在游戏中确认。";
 
     private void ShowEntries(EditSession current, string? previous)
     {
-        var entries = current.Table!.Entries;
+        var entries = current.Table!.Entries.Concat(extra?.Table?.Entries ?? []);
+        if (dlcOnly && current.Key == "pet") entries = extra?.Table?.Entries ?? [];
+        if (dlcOnly && current.Key == "monster")
+        {
+            var imported = extra?.Table?.Entries.SelectMany(e => e.MapIds).ToHashSet() ?? [];
+            entries = entries.Where(e => e.MapIds.Any(imported.Contains));
+        }
         visibleEntries = active!.Scope switch
         {
-            View.Bosses => entries.Where(e => e.IsBoss).ToArray(),
-            View.Monsters => entries.Where(e => !e.IsBoss).ToArray(),
-            _ => entries
+            View.Bosses => entries.Where(e => e.Section == MapSection.Enemy && e.IsBoss).ToArray(),
+            View.Monsters => entries.Where(e => e.Section == MapSection.Enemy && !e.IsBoss).ToArray(),
+            View.Areas => entries.Where(e => e.Section == MapSection.Area).ToArray(),
+            View.Dp => entries.Where(e => e.Section == MapSection.Dp).ToArray(),
+            _ => entries.ToArray()
         };
+        History.Visibility = dlcOnly && visibleEntries.Count == 0 && current.Key != "dungeon"
+            ? Visibility.Collapsed : Visibility.Visible;
         ShowMatches(previous);
     }
 
@@ -167,10 +273,17 @@ public partial class EditorWindow : Window
     {
         Restore.IsEnabled = false;
         Backups.ItemsSource = null;
-        var list = session!.Files.Backups();
-        Backups.ItemsSource = list;
-        Restore.IsEnabled = list.Count > 0;
-        Backups.SelectedIndex = list.Count > 0 ? 0 : -1;
+        try
+        {
+            var list = session!.Files.Backups();
+            Backups.ItemsSource = list;
+            Restore.IsEnabled = list.Count > 0;
+            Backups.SelectedIndex = list.Count > 0 ? 0 : -1;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Status.Text = $"无法读取该配置的备份。{error.Message}";
+        }
     }
 
     private void ShowMatches(string? previous)
@@ -183,11 +296,31 @@ public partial class EditorWindow : Window
         Entries.ItemsSource = rows;
         Entries.SelectedItem = rows.FirstOrDefault(e => e.Title == previous) ?? rows.FirstOrDefault();
         if (Entries.SelectedItem != null) Entries.ScrollIntoView(Entries.SelectedItem);
+        else
+        {
+            EntryNotice.Text = visibleEntries.Count == 0 ? "当前没有已导入的条目。请先在「DLC 导入」中选择内容。" : "没有匹配的条目。";
+            EntryNotice.Visibility = Visibility.Visible;
+        }
     }
 
     private void Filter(object sender, RoutedEventArgs e) => ShowMatches(null);
     private void SelectEntry(object sender, SelectionChangedEventArgs e)
     {
+        if (Entries.SelectedItem is EditEntry selected && primary != null)
+        {
+            var owner = extra?.Table?.Entries.Any(e => ReferenceEquals(e, selected)) == true ? extra : primary;
+            bool locked = owner != session && session?.Table?.Changed == true;
+            Details.IsEnabled = !locked;
+            EntryNotice.Text = locked ? "该条目属于另一份配置。请先预览写入当前草稿，或重新读取以放弃修改。" :
+                selected.Section is MapSection.Area or MapSection.Dp ? selected.Description : "";
+            EntryNotice.Visibility = EntryNotice.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (!locked && owner != session)
+            {
+                session = owner;
+                Target.Text = owner.Files.Target;
+                RefreshBackups();
+            }
+        }
         Details?.ScrollToTop();
         if (CopyLevels != null) CopyLevels.Visibility =
             Entries.SelectedItem is EditEntry { LevelGroup: not null } entry && (entry.Fields.Count > 0 || entry.SkillText != null)
@@ -314,7 +447,7 @@ public partial class EditorWindow : Window
         e.Handled = true;
     }
 
-    private bool PickingSkill => active?.Key == "pet" && picking?.Label == "专属技能";
+    private bool PickingSkill => session?.Key == "pet" && picking?.Label == "专属技能";
     private bool PickingItem => picking?.ItemOptions != null;
     private string SlashLocation(bool installed) => installed && session!.NeedsRuntimeUpgrade
         ? "该版本的连斩可能延迟显示击杀结果。请在“自定义技能与道具”中点“预览修复旧版技能”。"
@@ -330,7 +463,7 @@ public partial class EditorWindow : Window
     private void UpdateRoleScope()
     {
         RoleScope.Visibility = Visibility.Collapsed;
-        if (active?.Key != "pet" || session == null || Entries.SelectedItem is not EditEntry role) return;
+        if (session?.Key != "pet" || Entries.SelectedItem is not EditEntry role) return;
         var field = role.Fields.FirstOrDefault(f => f.Label == "专属技能");
         if (field == null || !session.CustomSkills.Contains(field.Value)) return;
         RoleScope.Visibility = Visibility.Visible;
@@ -339,7 +472,7 @@ public partial class EditorWindow : Window
     }
 
     private IReadOnlyList<BattleItemSlot> CurrentBattleItems =>
-        active?.Key == "pet" && Entries.SelectedItem is EditEntry role ? role.BattleItems : [];
+        session?.Key == "pet" && Entries.SelectedItem is EditEntry role ? role.BattleItems : [];
 
     private bool IsBattleItem(EditField? field) => CurrentBattleItems.Any(slot => ReferenceEquals(slot.Item, field));
 
@@ -615,7 +748,7 @@ public partial class EditorWindow : Window
             }
             if (currentField == null || currentEntry == null)
                 throw new InvalidOperationException("作品已挂载，找不到原编辑字段。重新读取后即可选择。");
-            session = current;
+            primary = session = current;
             ShowEntries(current, currentEntry.Title);
             if (!Entries.Items.Contains(currentEntry))
             {
@@ -707,7 +840,7 @@ public partial class EditorWindow : Window
         if (backup != null && current.Table?.Changed == true)
             throw new InvalidOperationException("请先写入草稿，或重新读取以放弃修改，再恢复备份。");
         pending = await Task.Run(() => current.Preview(backup));
-        ReviewTarget.Text = active?.Key == "pet" && backup == null
+        ReviewTarget.Text = current.Key == "pet" && backup == null
             ? "本次写入的配置文件见下方明细。自定义专属技能按冈布奥绑定，请重启后在迷宫内核对。"
             : Target.Text;
         Diff.Text = pending.Summary;

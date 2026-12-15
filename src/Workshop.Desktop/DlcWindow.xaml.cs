@@ -7,7 +7,7 @@ using Workshop.Infrastructure;
 
 namespace Workshop.Desktop;
 
-/// <summary>管理 DLC 导入、图鉴升级和已导入队员的编辑入口。</summary>
+/// <summary>管理世界树与地图的导入、备份恢复以及已导入内容的编辑入口。</summary>
 public partial class DlcWindow : Window
 {
     private sealed class HeroRow(DlcHero hero, bool imported, string scope, bool legacy) : INotifyPropertyChanged
@@ -53,7 +53,9 @@ public partial class DlcWindow : Window
         CampTabs.SelectedIndex = 0;
     }
 
-    private async void Start(object sender, RoutedEventArgs e) => await ReadPackage();
+    private async void Start(object sender, RoutedEventArgs e) => await ReadCurrent();
+
+    private Task ReadCurrent(string? result = null) => ShowingMaps ? ReadMaps(result) : ReadPackage(result);
 
     private void CheckClose(object? sender, CancelEventArgs e) => e.Cancel = !Surface.IsEnabled;
 
@@ -66,13 +68,33 @@ public partial class DlcWindow : Window
 
     private async void Choose(object sender, RoutedEventArgs e)
     {
+        if (ShowingMaps)
+        {
+            var menu = new ContextMenu { PlacementTarget = ChoosePackage, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var package = new MenuItem { Header = "选择地图.dlc" };
+            package.Click += async (_, _) =>
+            {
+                var file = new OpenFileDialog { Title = "选择地图数据包", Filter = "地图数据包 (*.dlc)|*.dlc" };
+                if (file.ShowDialog(this) == true) await ReadMaps(selected: file.FileName);
+            };
+            var folder = new MenuItem { Header = "选择 M143679 解包目录" };
+            folder.Click += async (_, _) =>
+            {
+                var directory = new OpenFolderDialog { Title = "选择 M143679 解包目录（含 src/game）" };
+                if (directory.ShowDialog(this) == true) await ReadMaps(selected: directory.FolderName);
+            };
+            menu.Items.Add(package);
+            menu.Items.Add(folder);
+            menu.IsOpen = true;
+            return;
+        }
         var dialog = new OpenFileDialog { Title = "选择世界树数据包", Filter = "世界树数据包 (*.dlc)|*.dlc" };
         if (dialog.ShowDialog(this) != true) return;
         packagePath = dialog.FileName;
         await ReadPackage();
     }
 
-    private async void Reload(object sender, RoutedEventArgs e) => await ReadPackage();
+    private async void Reload(object sender, RoutedEventArgs e) => await ReadCurrent();
 
     private void OpenLogs(object sender, RoutedEventArgs e) =>
         new LogWindow { Owner = this }.ShowDialog();
@@ -194,6 +216,12 @@ public partial class DlcWindow : Window
 
     private void ClearPicks(object sender, RoutedEventArgs e)
     {
+        if (ShowingMaps)
+        {
+            foreach (var row in mapRows) row.Picked = false;
+            UpdateMapPicks();
+            return;
+        }
         foreach (var row in rows) row.Picked = false;
         UpdatePicks();
     }
@@ -213,6 +241,13 @@ public partial class DlcWindow : Window
 
     private async void PreviewImport(object sender, RoutedEventArgs e)
     {
+        if (ShowingMaps)
+        {
+            if (mapSession == null) return;
+            var selected = mapRows.Where(r => r.Picked).Select(r => r.Info.Id).ToArray();
+            await ReviewChange($"导入 {selected.Length} 张地图", () => mapSession.Preview(selected));
+            return;
+        }
         int[] ids = rows.Where(r => r.Picked).Select(r => r.Hero.Id).ToArray();
         if (session?.NeedsUpgrade == true) await Preview("升级世界树名单", s => s.Preview(ids));
         else if (ids.Length > 0) await Preview($"导入 {ids.Length} 名冈布奥", s => s.Preview(ids));
@@ -228,12 +263,17 @@ public partial class DlcWindow : Window
 
     private async void PreviewRestore(object sender, RoutedEventArgs e)
     {
-        if (Backups.SelectedItem is LocalBackup backup)
-            await Preview("恢复世界树备份", s => s.PreviewRestore(backup));
+        if (Backups.SelectedItem is not LocalBackup backup) return;
+        if (ShowingMaps && mapSession != null)
+            await ReviewChange("恢复地图备份", () => mapSession.PreviewRestore(backup));
+        else await Preview("恢复世界树备份", s => s.PreviewRestore(backup));
     }
 
-    private async void PreviewRepair(object sender, RoutedEventArgs e) =>
-        await Preview("修复图片", s => s.PreviewRepair());
+    private async void PreviewRepair(object sender, RoutedEventArgs e)
+    {
+        if (ShowingMaps) await ReviewChange("恢复迷宫原表", () => DlcMapSession.PreviewReset(root));
+        else await Preview("修复图片", s => s.PreviewRepair());
+    }
 
     private async void PreviewReset(object sender, RoutedEventArgs e) =>
         await ReviewChange("恢复端游原表", () => DlcSession.PreviewReset(root));
@@ -266,7 +306,7 @@ public partial class DlcWindow : Window
         Summary.Clear();
         Review.Visibility = Visibility.Collapsed;
         Catalog.Visibility = Visibility.Visible;
-        Status.Text = Scope;
+        Status.Text = ShowingMaps ? MapScope : Scope;
     }
 
     private async void Commit(object sender, RoutedEventArgs e)
@@ -281,6 +321,6 @@ public partial class DlcWindow : Window
         }
         catch (Exception ex) { result = $"操作未完成。{ex.Message}"; }
         Back(sender, e);
-        await ReadPackage(result);
+        await ReadCurrent(result);
     }
 }

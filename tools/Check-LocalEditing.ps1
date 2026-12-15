@@ -114,8 +114,8 @@ $food.Fields[0].Value = '攻击'
 $food.Fields[1].Value = '3'
 Check ($s.Preview($null).Summary.Contains('2 项字段变化')) '喂食效果编辑失败'
 
-$s = OpenTable monster 3789
-Check (@($s.Table.Entries | Where-Object IsBoss).Count -eq 275) '首领分类错误'
+$s = OpenTable monster 3972
+Check (@($s.Table.Entries | Where-Object IsBoss).Count -eq 286) '首领分类错误'
 $boss = $s.Table.Entries | Where-Object { $_.Matches('冒险者之森') -and $_.Title -like '* 8001 *' }
 $boss.Fields[0].Value = '76'
 Check ($s.Preview($null).Summary.Contains('150  →  76')) '地图首领编辑失败'

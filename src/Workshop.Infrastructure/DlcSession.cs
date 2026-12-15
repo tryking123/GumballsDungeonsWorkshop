@@ -4,7 +4,7 @@ using Workshop.Core;
 
 namespace Workshop.Infrastructure;
 
-/// <summary>已绑定本次读取快照和待写内容的世界树预览。</summary>
+/// <summary>已绑定本次读取快照和待写内容的 DLC 预览。</summary>
 public sealed class DlcPreview
 {
     private readonly string operation;
@@ -38,6 +38,9 @@ public sealed class DlcSession
     public int MissingImages { get; }
 
     public static DlcSession Open(string root, string? packagePath = null) => new(root, packagePath);
+
+    public static bool HasRoster(string root) =>
+        new LocalFiles(root, "talent_pos").Read().AsSpan().IndexOf("--[[WSDLC"u8) >= 0;
 
     /// <summary>数据包不可用或图片冲突时，从当前文件中提取摘要匹配的端游原表。</summary>
     public static DlcPreview PreviewReset(string root) => DlcLog.Run("预览恢复端游原表", () =>

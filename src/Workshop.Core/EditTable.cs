@@ -42,6 +42,8 @@ public sealed class EditField(string label, string original, IReadOnlyList<strin
     private Func<int>? lowerLimit;
     public string Hint => parameter?.Hint ?? (Options != null ? "从列表选择" :
         $"{Minimum} 至 {Maximum}" + (allowDecimal ? $"，最多 {decimalPlaces} 位小数" : ""));
+    public (int Min, int Max, bool Fractional, int Places) NumericRange =>
+        (Minimum, Maximum, allowDecimal, decimalPlaces);
     private int Minimum => lowerLimit?.Invoke() ?? min;
     private int Maximum => limit?.Invoke() ?? max;
     public bool Visible { get; private set; } = true;
@@ -141,13 +143,18 @@ public sealed record EditEntry(string Title, string Description, IReadOnlyList<E
     public string Summary { get; init; } = "";
     public bool Changed => SkillText?.Changed == true || AllFields.Any(f => f.Changed);
     public bool IsBoss { get; init; }
+    public IReadOnlyList<int> MapIds { get; init; } = [];
+    public MapSection Section { get; init; }
     public bool Matches(string query) => Title.Contains(query, StringComparison.OrdinalIgnoreCase)
-        || Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || MapIds.Count > 0 && int.TryParse(query, out int area) && MapIds.Contains(area)
+        || Section != MapSection.Dp && Description.Contains(query, StringComparison.OrdinalIgnoreCase)
         || Summary.Contains(query, StringComparison.OrdinalIgnoreCase)
         || SkillText?.Preview.Contains(query, StringComparison.OrdinalIgnoreCase) == true
         || AllFields.Any(f => f.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
             || f.Options != null && f.Value.Contains(query, StringComparison.OrdinalIgnoreCase));
 }
+
+public enum MapSection { None, Area, Enemy, Dp }
 
 public sealed class EditTable(IReadOnlyList<EditEntry> entries, Func<byte[]> render)
 {

@@ -12,6 +12,8 @@ public sealed class EditSession
     private readonly byte[] original;
     private readonly PetSkillPicker? skills;
     private readonly DlcSession? dlc;
+    private readonly DlcMapSession? maps;
+    public string Key => key;
     public IReadOnlySet<string> CustomSkills => skills?.Custom ?? [];
     public string LibraryNotice => skills?.Notice ?? "";
     public bool NeedsRuntimeUpgrade => skills?.Table.NeedsRuntimeUpgrade == true;
@@ -39,6 +41,12 @@ public sealed class EditSession
         original = Files.Read();
         try
         {
+            if (key == "dungeon")
+            {
+                maps = new(root, Files, original);
+                Table = maps.Editor();
+                return;
+            }
             if (key == "talent_pos")
             {
                 dlc = new(root, packagePath, original);
@@ -93,6 +101,14 @@ public sealed class EditSession
 
     public PendingEdit Preview(LocalBackup? backup)
     {
+        if (key == "dungeon")
+        {
+            if (maps == null && backup == null) throw new InvalidDataException(ParseError);
+            var preview = backup != null
+                ? (maps ?? new DlcMapSession(root, Files, original, restoreOnly: true)).PreviewRestore(backup)
+                : maps!.PreviewEdit(Table!.Render());
+            return new(preview.Summary, preview.Apply);
+        }
         if (key == "talent_pos")
         {
             if (dlc == null) throw new InvalidDataException("请在 DLC 导入中重新选择数据包或恢复原表。");

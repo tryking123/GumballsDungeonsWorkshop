@@ -14,7 +14,7 @@ internal sealed class DlcSkillOptions
         GameTables.Open(root, "pet", new LocalFiles(root, "pet").Read(), null, this);
 }
 
-/// <summary>世界树第二版挂载。手游编号标识来源，独立的角色编号用于端游队伍。</summary>
+/// <summary>世界树队员配置。手游编号标识来源，独立的角色编号用于端游队伍。</summary>
 internal sealed record DlcRole(int Id, int Camp, int Job, int Hp, int Mp, int Attack, int Magic,
     int Accuracy, int Dodge, int Talent, int Special, bool Passive)
 {
@@ -64,6 +64,7 @@ internal sealed record DlcRole(int Id, int Camp, int Job, int Hp, int Mp, int At
     }
 
     internal string Scope(DlcHero hero) => DlcSkills.Describe(hero, Talent != 0, Special != 0, Passive);
+    internal string Stats => $"生命 {Hp}、魔法 {Mp}、攻击 {Attack}、魔力 {Magic}";
 
     internal (EditEntry Entry, Func<DlcRole> Collect) Edit(DlcHero hero, DlcSkillOptions choices)
     {
@@ -79,7 +80,7 @@ internal sealed record DlcRole(int Id, int Camp, int Job, int Hp, int Mp, int At
         var talent = Choose("天赋", Talent, choices.Talents, hero.Talent, DlcSkills.TalentDescription(hero));
         var special = Choose("专属技能", Special, choices.Specials, hero.Special, DlcSkills.SpecialDescription(hero));
         var entry = new EditEntry($"{hero.Name}  ·  DLC {Id}",
-            $"五星，生命和魔法已含证书。挂树开启时无需出战，仍遵循效果条件。\n{Scope(hero)}",
+            $"五星，数值已含满喂食、五阶装备和证书。出战天赋另算。挂树开启时无需出战，仍遵循效果条件。\n{Scope(hero)}",
             [camp, job, passive, talent, special, hp, mp, attack, magic, accuracy, dodge]);
         return (entry, () => new(Id, Camps[camp.Value], Jobs[job.Value], Read(hp), Read(mp), Read(attack),
             Read(magic), Read(accuracy), Read(dodge), choices.Talents.GetValueOrDefault(talent.Value),

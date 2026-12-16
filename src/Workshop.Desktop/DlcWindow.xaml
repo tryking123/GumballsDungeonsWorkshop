@@ -228,10 +228,10 @@
            <UniformGrid Columns="4" Margin="0,12,0,8">
             <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Hp}"/><TextBlock Text="生命" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
             <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Mp}"/><TextBlock Text="魔法" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
-            <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Attack}"/><TextBlock Text="基础攻击" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
-            <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Magic}"/><TextBlock Text="基础魔力" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
+            <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Attack}"/><TextBlock Text="攻击" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
+            <StackPanel><TextBlock Style="{StaticResource Stat}" Text="{Binding Hero.Magic}"/><TextBlock Text="魔力" HorizontalAlignment="Center" Style="{StaticResource Hint}"/></StackPanel>
            </UniformGrid>
-           <TextBlock Text="这里显示数据包原值，生命和魔法含证书。已修改的配置见本地编辑。" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+           <TextBlock Text="默认五星，已计入满喂食、五阶装备和证书加成，无需喂食。出战天赋另算。已修改的数值见本地编辑。" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
            <Separator Margin="0,11"/>
            <TextBlock Text="手游原天赋  ·  Lv.6" Foreground="#11766A" FontSize="13"/>
            <TextBlock Text="{Binding Hero.Talent}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Margin="0,3,0,5"/>

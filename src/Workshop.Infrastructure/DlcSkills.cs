@@ -423,7 +423,7 @@ internal static class DlcSkills
     }
 
     // 等级链仅供 DLC 角色读取。避免将虚拟行加入原版可购买、可升级的天赋列表。
-    internal const string Source = """
+    internal static string Source(bool trained) => """
         local pillars = {[374]=true,[392]=true,[393]=true,[394]=true,[395]=true,
             [406]=true,[407]=true,[417]=true,[418]=true}
         local function enabled(h,actor)
@@ -545,28 +545,13 @@ internal static class DlcSkills
                         return read(id,...)
                     end
                 end
+        """ + " " + (trained ? TalentSelector + " " : "") + """
                 local apply = s.apply_passive_skills
                 function s.apply_passive_skills(actor,ids,...)
                     if not ME or not actor or actor ~= ME.user or not actor.pets then
                         return apply(actor,ids,...)
                     end
-                    local copy, present = {}, {}
-                    for i,id in ipairs(ids) do
-                        copy[i] = id
-                        present[s.findBaseSkill(id)] = i
-                    end
-                    local lead = actor.dbase and actor.dbase:query("active_pet",0)
-                    local pillar = type(lead) == "number" and pillars[lead-60000]
-                    local dungeon = actor.dbase and actor.dbase:query("current_dungeon")
-                    local endless = type(dungeon) == "number" and dungeon > 0 and DungeonAreaM.isEndlessArea(dungeon)
-                    for _,h in ipairs(heroes) do
-                        if actor.pets[h.role] and h.passive ~= false and h.canApply and
-                            (h.talentOverride > 0 or not h.endless or endless) and
-                            (not h.pillarTalent or pillar) then
-                            local index = present[h.talentId] or #copy+1
-                            copy[index], present[h.talentId] = h.talentMax, index
-                        end
-                    end
+        """ + " " + (trained ? "local copy = state.withTalents(actor,ids)" : LegacySelection) + " " + """
                     return apply(actor,copy,...)
                 end
             end
@@ -659,4 +644,32 @@ internal static class DlcSkills
             return true
         end
         """;
+
+    // 详情按正在浏览的队员预览，结算按实际主战筛选。两条路径都只操作技能列表副本。
+    // 保留旧版内联片段的空白，便于旧名单按原字节验证、备份和恢复。
+    private const string CopySkills = """
+                    local copy, present = {}, {}
+                    for i,id in ipairs(ids) do
+                        copy[i] = id
+                        present[s.findBaseSkill(id)] = i
+                    end
+        """;
+    private const string AddTalents = """
+                    local pillar = type(lead) == "number" and pillars[lead-60000]
+                    local dungeon = actor.dbase and actor.dbase:query("current_dungeon")
+                    local endless = type(dungeon) == "number" and dungeon > 0 and DungeonAreaM.isEndlessArea(dungeon)
+                    for _,h in ipairs(heroes) do
+                        if actor.pets[h.role] and h.passive ~= false and h.canApply and
+                            (h.talentOverride > 0 or not h.endless or endless) and
+                            (not h.pillarTalent or pillar) then
+                            local index = present[h.talentId] or #copy+1
+                            copy[index], present[h.talentId] = h.talentMax, index
+                        end
+                    end
+        """;
+    private const string LegacySelection = CopySkills + " " + """
+                    local lead = actor.dbase and actor.dbase:query("active_pet",0)
+        """ + " " + AddTalents;
+    private const string TalentSelector = "function state.withTalents(actor,ids,lead) " + CopySkills +
+        " lead = lead or (actor.dbase and actor.dbase:query('active_pet',0)) " + AddTalents + " return copy end";
 }

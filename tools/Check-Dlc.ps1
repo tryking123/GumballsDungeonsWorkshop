@@ -108,7 +108,12 @@ try {
     $sample = $heroes | Where-Object Id -eq 334
     Assert-DlcCheck ($sample.Matches('乱之') -and $sample.Matches('灵天赋') -and $sample.Matches('神扭') -and
         $sample.Matches(' 乱之  神扭 ') -and !$sample.Matches('乱之 不存在的技能')) '角色、天赋、专属技能的模糊匹配不正确。'
-    Assert-DlcCheck ($sample.Hp -eq 195 -and $sample.Mp -eq 185 -and $sample.TalentText.Contains('5%')) '满档天赋或证书加成不符。'
+    # 由 M143679 逐格核对 5280 个喂食槽及端游五阶装备、证书。隔离目录不含喂食表。
+    $stats = ($heroes | Sort-Object Id | ForEach-Object { "$($_.Id),$($_.Hp),$($_.Mp),$($_.Attack),$($_.Magic)" }) -join "`n"
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($stats)))
+    Assert-DlcCheck ($hash -eq '7d740af88dcd5a687824af35c47f2a6044be3980a7115af2e018f644c41e2804') '满培养四维总表不符。'
+    Assert-DlcCheck ($sample.Hp -eq 320 -and $sample.Mp -eq 260 -and $sample.Attack -eq 27 -and
+        $sample.Magic -eq 15 -and $sample.TalentText.Contains('5%')) '混乱之灵的满喂食、装备、证书或天赋不符。'
 
     Assert-DlcRejection { $session.Preview([int[]]@(334,999999)) } '允许通过混合选择导入未知角色。'
     $ids = [int[]]@(334,333,335,9)
@@ -121,13 +126,39 @@ try {
     $read = $mount.GetType().GetMethod('Read', $instance)
     $render = $mount.GetType().GetMethod('Render', $instance)
     $roles = $read.Invoke($mount, @(,$first))
-    $legacy = $render.Invoke($mount, @($roles, $true))
+    $raw = $mount.GetType().GetField('heroes', $instance).GetValue($mount)
+    $roleType = $roles[0].GetType()
+    for ($i = 0; $i -lt $ids.Count; $i++) { $roles[$i] = $roleType::Default($raw[$ids[$i]]) }
+    $legacy = $render.Invoke($mount, @($roles, 1))
+    Assert-DlcCheck ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($legacy)) -eq
+        '63DB5FBC74925E0CFBC3B238FDCB4AC529B3D9E0A54F1ED4C0A53B97E73980C6') '旧图鉴字节与历史版本不符。'
     [IO.File]::WriteAllBytes($table, $legacy)
     $old = $type::Open($game, $PackagePath)
     Assert-DlcCheck ($old.NeedsUpgrade -and $old.Imported.SetEquals($ids) -and
         [Linq.Enumerable]::SequenceEqual[byte]($first, (Read-DlcPreviewBytes $old.Preview([int[]]@())))) '旧图鉴升级与重新导入不一致。'
     $locked = [Workshop.Infrastructure.EditSession]::new($game,'talent_pos',$PackagePath)
     Assert-DlcCheck (!$locked.Table -and $locked.ParseError.Contains('升级')) '没有阻止编辑旧图鉴。'
+    $v2 = $render.Invoke($mount, @($roles, 2))
+    Assert-DlcCheck ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($v2)) -eq
+        '3016685A7B15088730AD9E24A801923B956673711B09E6BE45A5CD5161537577') '旧版出战脚本字节与历史版本不符。'
+    [IO.File]::WriteAllBytes($table, $v2)
+    $old = $type::Open($game, $PackagePath)
+    Assert-DlcCheck ($old.NeedsUpgrade -and
+        [Linq.Enumerable]::SequenceEqual[byte]($first, (Read-DlcPreviewBytes $old.Preview([int[]]@())))) '旧版队员升级与重新导入不一致。'
+    $makeRole = $roleType.GetConstructors([Reflection.BindingFlags]'Public,NonPublic,Instance') | Where-Object { $_.GetParameters().Length -eq 12 }
+    $roles[0] = $makeRole.Invoke(@(334, 2, 16, 987, 185, 77, 1, 96, 4, 1591, 501, $false))
+    [IO.File]::WriteAllBytes($table, $render.Invoke($mount, @($roles, 2)))
+    $upgrade = $type::Open($game, $PackagePath).Preview([int[]]@(29))
+    $upgraded = Read-DlcPreviewBytes $upgrade
+    $migrated = $read.Invoke($mount, @(,$upgraded))
+    $expected = $makeRole.Invoke(@(334, 2, 16, 987, $sample.Mp, 77, $sample.Magic, 96, 4, 1591, 501, $false))
+    Assert-DlcCheck ($migrated[0].Equals($expected) -and ($migrated.Id -join ',') -eq '334,333,335,9,29' -and
+        $upgrade.Summary.Contains('攻击 77') -and $upgrade.Summary.Contains("魔力 $($sample.Magic)")) '升级覆盖了旧版手动设置、漏升默认值或遗漏追加角色。'
+    [IO.File]::WriteAllBytes($table, $upgraded)
+    $checked = $type::Open($game, $PackagePath)
+    Assert-DlcCheck (!$checked.NeedsUpgrade) '新版队员重复要求升级。'
+    $appended = $read.Invoke($mount, @(,(Read-DlcPreviewBytes $checked.Preview([int[]]@(422)))))
+    Assert-DlcCheck ($appended[0].Equals($expected)) '追加角色时二次叠加培养。'
     [IO.File]::WriteAllBytes($table, $first)
     Assert-DlcRejection { $session.Preview([int[]]@(422)) } '原件变化后仍允许旧会话预览。' ([IO.IOException])
     $again = $type::Open($game, $PackagePath)
@@ -143,6 +174,14 @@ try {
     Assert-DlcCheck ($next.Imported.SetEquals([int[]]@($ids + 105,106,422)) -and
         $next.Heroes.Count -eq 264) '混合追加、重号角色或已导入状态错误。'
     $all = Read-DlcPreviewBytes $next.Preview([int[]]$heroes.Id)
+    $complete = $read.Invoke($mount, @(,$all))
+    foreach ($role in $complete) {
+        $default = $heroes | Where-Object Id -EQ $role.Id
+        Assert-DlcCheck ($role.Equals($roleType::Default($default))) "角色 $($role.Id) 写入的属性与满培养预览不一致。"
+    }
+    $runtime = $type.Assembly.GetType('Workshop.Infrastructure.DlcRuntime').GetMethod('Source', $static).Invoke($null, @($true))
+    Assert-DlcCheck (!$runtime.Contains('feed_record') -and $runtime.Contains('CALC_CERTIFICATE_EXTRA_PROPS') -and
+        $runtime.Contains('280,"search_point",500,-1')) '满培养应直接计入探索点和证书效果，不写喂食记录。'
     [IO.File]::WriteAllBytes($table, $all)
     Assert-DlcCheck ($type::Open($game, $PackagePath).Imported.SetEquals([int[]]$heroes.Id)) '全量追加复读失败。'
     Assert-DlcCheck (!(Get-ChildItem -LiteralPath "$game/images" -Recurse -File)) '预览提前安装了图片。'
@@ -193,7 +232,7 @@ try {
     $fields.专属技能.Value = $fields.专属技能.Options[1]
     $fields.天赋.Value = $fields.天赋.Options[1]
     $summary = $edit.Preview($null).Summary
-    Assert-DlcCheck ($summary.Contains('攻击  1 → 77') -and $summary.Contains('开启 → 关闭') -and
+    Assert-DlcCheck ($summary.Contains("攻击  $($fields.攻击.Original) → 77") -and $summary.Contains('开启 → 关闭') -and
         $summary.Contains('战斗系 → 魔法系') -and $summary.Contains($fields.专属技能.Value)) '编辑预览缺少变更明细。'
     $changed = $edit.Table.Render()
     [IO.File]::WriteAllBytes($table, $changed)
@@ -242,7 +281,7 @@ try {
     [IO.File]::WriteAllText($manifest, $validManifest)
     [IO.File]::WriteAllText("$game/src/game/logic/module/TalentM.luac", 'broken')
     Assert-DlcRejection { $type::Open($game, $PackagePath).Preview($ids) } '接受了错误的世界树依赖。'
-    'DLC 四阵营 264 名、旧图鉴升级、追加、属性与技能转配、挂树开关、图片修复预览及异常校验通过。未调用写入接口或运行游戏。'
+    'DLC 四阵营 264 名、满培养、两版名单升级、追加、属性与技能转配、挂树开关、图片修复预览及异常校验通过。未调用写入接口或运行游戏。'
 }
 finally {
     $folder = Get-Item -LiteralPath $scratch.FullName -Force

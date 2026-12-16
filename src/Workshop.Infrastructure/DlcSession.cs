@@ -29,7 +29,7 @@ public sealed class DlcSession
     private readonly byte[] pets;
     private readonly int[] order;
     private readonly DlcRole[] roles;
-    public bool NeedsUpgrade => DlcMount.Legacy(original);
+    public bool NeedsUpgrade => DlcMount.Version(original) is 1 or 2;
     public string EffectScope(DlcHero hero) => (roles.FirstOrDefault(r => r.Id == hero.Id) ?? DlcRole.Default(hero)).Scope(hero);
     public string PackagePath { get; }
     public IReadOnlyList<DlcHero> Heroes { get; }
@@ -76,9 +76,11 @@ public sealed class DlcSession
             CheckDependencies();
             stage = "校验世界树数据包";
             var heroes = DlcPackage.Read(PackagePath);
-            Heroes = Array.AsReadOnly(heroes);
+            stage = "计算满培养属性";
+            var trained = heroes.Select(DlcTraining.Train).ToArray();
+            Heroes = Array.AsReadOnly(trained);
             stage = "核对世界树名单及脚本";
-            mount = new(root, original, heroes);
+            mount = new(root, original, heroes, trained);
             roles = mount.Read(original);
             order = roles.Select(r => r.Id).ToArray();
             Imported = order.ToFrozenSet();
@@ -90,7 +92,7 @@ public sealed class DlcSession
             DlcLog.Failed(stage, ex);
             throw;
         }
-        string format = order.Length == 0 ? "原表" : NeedsUpgrade ? "旧图鉴 WSDLC1" : "队员 WSDLC2";
+        string format = order.Length == 0 ? "原表" : $"世界树 WSDLC{DlcMount.Version(original)}";
         string directory = Path.GetDirectoryName(PackagePath)!;
         string source = directory.Equals(OnlineUpdates.DlcDirectory, StringComparison.OrdinalIgnoreCase) ? "下载目录" :
             directory.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)
@@ -107,6 +109,9 @@ public sealed class DlcSession
 
     private static readonly (string Name, string Hash)[] Dependencies =
     [
+        ("src/game/formula/CALC_CERTIFICATE_EXTRA_PROPS.luac", "19ccc3ef5a5e604b4e1beb33c1b0391fbe8659910f70731f05f1659bfa463271"),
+        ("src/game/formula/CALC_USER_ATTACK.luac", "5a24be3d472fe7eba0a8e20e93059bf694b254816ce34a56b67b50867a46457d"),
+        ("src/game/formula/CALC_USER_MAGIC.luac", "9cbf46e0ff30463351a160f4ef33df00d87c41e74aa37ed718c0307a0994c456"),
         ("src/game/csv/bonus.luac", "501574817030551bfdd9c6d143fa9420a83973e8794577e93a8c9efa6a3b3396"),
         ("src/game/csv/combat_status.luac", "d5fb1e1246e5aff1f4581fa7f1c6f5a958e87e66f49e4634ca2f7d80f53063b4"),
         ("src/game/csv/dungeon_attrib.luac", "de900f36e83217d194c505b443e16bb582e3b71a8a6271a1f18ae11d86ba308a"),
@@ -178,7 +183,8 @@ public sealed class DlcSession
         string operation = NeedsUpgrade ? "升级世界树名单" : "导入";
         return DlcLog.Run("预览" + operation, () =>
         {
-            var next = roles.Concat(ids.Except(order).Select(mount.Default)).ToArray();
+            var current = NeedsUpgrade ? roles.Select(mount.Upgrade) : roles;
+            var next = current.Concat(ids.Except(order).Select(mount.Default)).ToArray();
             if (next.Length == order.Length && !NeedsUpgrade) throw new InvalidOperationException("请选择尚未导入的角色。");
             return Prepare(operation, mount.Render(next), null);
         });
@@ -187,7 +193,7 @@ public sealed class DlcSession
     internal EditTable Editor()
     {
         if (roles.Length == 0) throw new InvalidDataException("请先在“DLC 导入”中添加冈布奥。");
-        if (NeedsUpgrade) throw new InvalidDataException("请先在“DLC 导入”中预览升级旧图鉴。");
+        if (NeedsUpgrade) throw new InvalidDataException("请先在“DLC 导入”中点“预览升级”，补齐旧名单的培养属性。");
         return mount.Editor(roles);
     }
 
@@ -208,7 +214,8 @@ public sealed class DlcSession
         RequireCurrent();
         var incoming = mount.Read(updated);
         var next = incoming.Select(r => r.Id).ToArray();
-        bool legacy = DlcMount.Legacy(updated);
+        int version = DlcMount.Version(updated);
+        bool upgrade = NeedsUpgrade && version == 3 && backup == null;
         var missing = Missing(next);
         if (repair ? missing.Length == 0 : original.AsSpan().SequenceEqual(updated))
             throw new InvalidOperationException("当前没有需要应用的变更。");
@@ -217,11 +224,12 @@ public sealed class DlcSession
         s.AppendLine($"目标文件  {files.Target}");
         if (backup != null) s.AppendLine($"恢复备份  {backup.Display}");
         s.AppendLine($"世界树 DLC  {order.Length} → {next.Length} 名，影响此安装下的所有账号。");
-        if (legacy) s.AppendLine("旧版图鉴仅供查看，无法出战、编辑或挂树。");
+        if (version == 1) s.AppendLine("旧版图鉴仅供查看，无法出战、编辑或挂树。");
+        else if (version == 2) s.AppendLine("旧版队员未补齐培养属性。请在“DLC 导入”中预览升级。");
         else if (next.Length > 0)
         {
-            if (NeedsUpgrade) s.AppendLine($"将原有 {order.Length} 名图鉴角色升级为可选队员。");
-            s.AppendLine("五星，生命和魔法已含五阶证书。重启后在本地编辑中调整属性、阵营、主系和技能。");
+            if (upgrade) s.AppendLine($"升级原有 {order.Length} 名队员。四项属性中仍等于旧默认值的将补齐培养，其余数值及技能、阵营、主系、挂树设置保留。");
+            s.AppendLine("默认五星，直接计入满喂食、五阶装备和五阶证书的加成，无需喂食。下列属性不含出战天赋，游戏详情另列固定加成。");
             s.AppendLine("挂树天赋默认开启，无需出战，仍受阵营、地图或模式限制。与手游不同的效果请看下方逐项说明。");
             s.AppendLine("仅有签到、扫荡、开罐等奖励或解锁用途的默认天赋不生效，不影响角色专属技能。");
             s.AppendLine("游戏保存时会记录 DLC 队伍和主战职业。实际战斗、续局和结算请在独立档核对。");
@@ -233,7 +241,8 @@ public sealed class DlcSession
         foreach (var r in incoming)
         {
             var before = roles.FirstOrDefault(p => p.Id == r.Id);
-            if (before == null) s.AppendLine($"＋ {names[r.Id]}  (手游 {r.Id})");
+            if (before == null) s.AppendLine($"＋ {names[r.Id]}  (手游 {r.Id})  {r.Stats}");
+            else if (upgrade) s.AppendLine($"{names[r.Id]}  {before.Stats} → {r.Stats}");
             else if (before != r)
             {
                 var a = mount.Editor([before]).Entries[0];
@@ -242,7 +251,7 @@ public sealed class DlcSession
                     if (from.Original != to.Original)
                         s.AppendLine($"{a.Title} · {from.Label}  {from.Original} → {to.Original}");
             }
-            if (!legacy && (NeedsUpgrade || before != r))
+            if (version >= 2 && (upgrade || before != r))
                 s.AppendLine($"  {catalog[r.Id].Name}  {r.Scope(catalog[r.Id])}");
         }
         foreach (int id in order.Except(next)) s.AppendLine($"－ {names[id]}  (手游 {id})");

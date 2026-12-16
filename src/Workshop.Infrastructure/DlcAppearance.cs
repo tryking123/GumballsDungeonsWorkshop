@@ -5,7 +5,7 @@ internal static class DlcAppearance
 {
     // UI 模块可能在登录后才载入。查询 DLC 模型时再检查一次，避免重复登录时多层包装。
     // 只隐藏当前 HeroDisplay 的动画容器，内部复用的动作、缓存节点和原角色模型保持原样。
-    internal const string Source = """
+    internal static string Source(bool trained) => (trained ? TalentPreview + " " : "") + """
         local function prepareAppearance()
             if not (PetM and PetM.queryModel) then return end
             if PetM.workshopDlcAppearance then return PetM.workshopDlcAppearance() end
@@ -25,6 +25,7 @@ internal static class DlcAppearance
             end
             local smallHeroes, smallSkills
             local function installUi()
+        """ + " " + (trained ? "installTalentPreview() " : "") + """
                 local heads = HeadIconM
                 if heads and heads.getMyModelList and not heads.workshopDlc then
                     local list = heads.getMyModelList
@@ -80,6 +81,56 @@ internal static class DlcAppearance
             end
             PetM.workshopDlcAppearance = installUi
             installUi()
+        end
+        """;
+
+    // UIHeroMain 的原值只含角色自身属性。只读预览全体、同阵营、同主系的固定加值。
+    // 不切换主战、不施放技能，也不把预览写入 Pet 或 User 的属性。
+    private const string TalentPreview = """
+        local function talentBonus(actor,h,key)
+            local campRule = PropM.getPropId("camp_"..key)
+            local jobRule = PropM.getPropId("department_"..key)
+            local ids = SkillM.workshopDlc.withTalents(actor,actor:getTalents(),h.role)
+            local bonus = 0
+            for _,id in ipairs(ids) do
+                local row = SkillM.getRow(FormulaM.invoke("CALC_FINAL_SKILL",actor,id))
+                if row then
+                    for i=1,8 do
+                        local rule,target,amount = string.match(row["apply"..i] or "","^prop%((%d+),([^,]+),(%-?%d+),")
+                        rule = tonumber(rule)
+                        if rule and ((rule == 200 and target == key) or
+                            (rule == campRule and tonumber(target) == h.camp) or
+                            (rule == jobRule and tonumber(target) == h.row.department_order[1])) then
+                            bonus = bonus + tonumber(amount)
+                        end
+                    end
+                end
+            end
+            return bonus
+        end
+        local function installTalentPreview()
+            local ui = rawget(_G,"UIHeroMain")
+            if not ui or not ui.getAttackText or ui.workshopDlcStats then return end
+            local function show(fn,key)
+                return function(self,...)
+                    local text = fn(self,...)
+                    local h = byRole[self.curHeroId]
+                    if not h or not tonumber(text) or CJDungeonM.isCJDungeonOpen() then return text end
+                    local amount = talentBonus(ME.user,h,key)
+                    if amount > 0 then return text.."+"..amount end
+                    return text
+                end
+            end
+            ui.getAttackText = show(ui.getAttackText,"attack")
+            ui.getMagicText = show(ui.getMagicText,"magic")
+            ui.getHpText = show(ui.getHpText,"max_hp")
+            ui.getMpText = show(ui.getMpText,"max_mp")
+            local redrawFood = ui.redrawFood
+            function ui.redrawFood(self,...)
+                if byRole[self.curHeroId] then return self:hideFoodNode() end
+                return redrawFood(self,...)
+            end
+            ui.workshopDlcStats = true
         end
         """;
 }

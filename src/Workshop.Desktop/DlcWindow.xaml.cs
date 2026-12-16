@@ -32,7 +32,7 @@ public partial class DlcWindow : Window
     }
 
     private string Scope => session?.NeedsUpgrade == true
-        ? "检测到旧版图鉴。点击“预览升级”保留原名单并接入出战和挂树，也可同时勾选新角色。"
+        ? "检测到旧版名单。点击“预览升级”补齐培养，保留手动改过的属性和技能。也可同时勾选新角色。"
         : "支持跨阵营勾选。导入后可在本地编辑调整队员。请核对每名角色的端游效果，战斗和续局需实测。";
     private readonly string root;
     private string? packagePath;

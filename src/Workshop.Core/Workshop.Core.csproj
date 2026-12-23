@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <EmbeddedResource Include="../../.agents/skills/design-skill/references/design.md" LogicalName="SkillDesign" />
+    <EmbeddedResource Include="../../.agents/skills/design-skill/references/cards.md" LogicalName="CardDesign" />
+    <EmbeddedResource Include="SkillCatalog.json" LogicalName="SkillCatalog" />
   </ItemGroup>
 </Project>

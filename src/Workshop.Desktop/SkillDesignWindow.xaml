@@ -45,6 +45,12 @@
          <CheckBox x:Name="Attach" DockPanel.Dock="Right" Content="首轮附当前草稿" VerticalAlignment="Center"/>
          <TextBlock Text="设计需求或问题" Style="{StaticResource Heading}"/>
         </DockPanel>
+        <WrapPanel x:Name="CardPrompts" Margin="0,7,0,0" Visibility="Collapsed">
+         <TextBlock Style="{StaticResource Hint}" Text="填入示例" VerticalAlignment="Center" Margin="0,0,8,0"/>
+         <Button Click="InsertCardPrompt" Content="每层补给" Padding="8,4"/>
+         <Button Click="InsertCardPrompt" Content="剑心犹在" Padding="8,4" Margin="6,0,0,0"/>
+         <Button Click="InsertCardPrompt" Content="剑心犹在＋无敌斩" Padding="8,4" Margin="6,0,0,0"/>
+        </WrapPanel>
         <TextBox x:Name="Prompt" Height="84" Margin="0,7,0,7" AcceptsReturn="True" MaxLength="4000"
                  AutomationProperties.Name="设计需求或问题"/>
         <TextBlock Text="发送内容含设计规则、最近最多 3 轮对话、这次输入和正在修改的方案。图标、游戏文件和存档均不上传。请勿输入个人资料或密钥。"
@@ -78,6 +84,18 @@
        </StackPanel>
       </ScrollViewer>
      </Grid>
+    </TabItem>
+    <TabItem x:Name="OfflinePage" Header="粘贴方案 · 离线" Visibility="Collapsed">
+     <DockPanel Margin="14">
+      <TextBlock DockPanel.Dock="Top" Text="粘贴完整的 JSON 设计响应" Style="{StaticResource Heading}" Margin="0,0,0,8"/>
+      <TextBlock DockPanel.Dock="Top" Text="可从“设计规则”复制示例。工坊会检查每张卡的下拉选项和参数，校验后只显示候选草稿。此操作不会发送网络请求。"
+                 Style="{StaticResource Hint}" Margin="0,0,0,12"/>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+       <Button DockPanel.Dock="Right" Content="校验并预览" Click="ReadOffline" Background="#116B60" Foreground="White"/>
+       <Button Content="返回对话" Click="ReturnToChat"/>
+      </DockPanel>
+      <TextBox x:Name="OfflineInput" AcceptsReturn="True" AutomationProperties.Name="离线设计响应"/>
+     </DockPanel>
     </TabItem>
     <TabItem Header="设计规则 · 离线">
      <DockPanel Margin="14">

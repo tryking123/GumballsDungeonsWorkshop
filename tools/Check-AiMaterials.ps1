@@ -22,7 +22,7 @@ function Json($value) { ConvertTo-Json -InputObject $value -Depth 20 -Compress }
 function Completion($content, $reason = 'stop') {
     Json @{ choices = @(@{ message = @{ content = $content }; finish_reason = $reason }) }
 }
-function Request($route) {
+function Request($route, $maxTokens = 4096) {
     $context = $server.GetContextAsync().WaitAsync($limit).GetAwaiter().GetResult()
     $request = $context.Request
     Check ($request.HttpMethod -eq 'POST' -and $request.RawUrl -ceq "/v1/$route") '请求方法或路径错误'
@@ -32,7 +32,7 @@ function Request($route) {
     finally { $reader.Dispose() }
     if ($route -eq 'chat/completions') {
         Check ($data.Count -eq 4 -and $data.model -ceq 'chat' -and $data.response_format.type -ceq 'json_object' -and
-            $data.max_tokens -gt 0 -and $data.max_tokens -le 4096) '文本请求字段或输出限制错误'
+            $data.max_tokens -gt 0 -and $data.max_tokens -le $maxTokens) '文本请求字段或输出限制错误'
         Check ($data.messages.Count -eq 2 -and $data.messages[0].role -ceq 'system' -and
             $data.messages[1].role -ceq 'user' -and $data.messages[0].content -match 'JSON') '缺少格式约束或多发了消息'
     }
@@ -111,6 +111,20 @@ try {
         if ($proposed) { Check ($answer.Draft.Stack.Attack -eq 14) '对话草稿丢失' }
         else { Check (!$answer.Draft) '普通问答生成了非预期草稿' }
     }
+    $plan = [Workshop.Core.SkillPlan]::FromCreation($current)
+    $task = $ai::DesignCards($cfg, '', '把暴击率改为 42%', $plan, $token)
+    $ctx, $data = Request 'chat/completions' 8192
+    $rules = $data.messages[0].content
+    $inputText = $data.messages[1].content
+    Check ($rules -ceq [Workshop.Core.CardDesign]::Instructions -and $rules.Contains('无敌斩') -and
+        $rules.Contains('属性增减|属性') -and $rules.Contains('专属交互|交互类型')) '请求缺少内置规范、示例或下拉目录'
+    Check (!$inputText.Contains($icon) -and $inputText.Contains('暴击判定') -and $inputText.Contains('42%')) '发送了图标或缺少当前卡片和输入'
+    $answerPlan = $plan.WithoutIcons().ToJson() | ConvertFrom-Json
+    $answerPlan.cards[-1].value1 = 42
+    Reply $ctx (Completion (Json @{ message = '已调整暴击率。'; plan = $answerPlan }))
+    $answer = $task.WaitAsync($limit).GetAwaiter().GetResult()
+    Check ($answer.Plan.Icon -ceq $icon -and $answer.Plan.ToCreation().Stack.CritChance -eq 42) '效果卡回填丢失原图标或数值'
+
     foreach ($body in 'not json', '{}', (Completion $fx 'length'), (Completion ($fx.Replace('burst','script')))) {
         $task = $ai::GenerateFx($cfg, '', '异常输出', $token)
         $ctx, $data = Request 'chat/completions'

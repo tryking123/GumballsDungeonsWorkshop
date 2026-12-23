@@ -235,8 +235,7 @@ public sealed class EditSession
                 foreach (var (id, work) in mapped!.Table.Bindings)
                     if (work.ToJson() != skills.Table.Bindings.GetValueOrDefault(id)?.ToJson())
                         summary.AppendLine($"\n角色 {id}  {PetSkillPicker.Hint(work)}");
-                foreach (int item in mapped.Table.Bindings.Values.SelectMany(w => w.Effects)
-                    .Where(e => e.Code == "carry").Select(e => e.ItemId).Distinct())
+                foreach (int item in mapped.Table.Bindings.Values.SelectMany(CustomItemReferences.InWork).Distinct())
                     CreationSession.CheckCarry(root, item, summary, checks);
             }
             else checks.Add("skill", skills.Original);

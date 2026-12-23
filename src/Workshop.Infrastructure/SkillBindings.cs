@@ -70,7 +70,7 @@ internal static class SkillBindings
                     if (!used.Add(ids[i])) throw new InvalidDataException("技能编号冲突。若只调整了暴击率或吸血率，请给使用旧作的角色一起更换版本，或将新作品改名。");
                     rows.Append(StackRuntime.Script(" rows[#rows+1] = ")).Append(Row(originals[i], work, i, ids[i]));
                 }
-                if (work.Stack != null) added.Add((work, ids));
+                if (work.Stack != null || work.Plan != null) added.Add((work, ids));
             }
             foreach (int id in classes) links.Add($"[{id}]={ids[0]}");
         }

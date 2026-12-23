@@ -57,12 +57,15 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
     public StackSkill? Stack { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EquipmentDesign? Equipment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SkillPlan? Plan { get; init; }
     public const int MaxDraftBytes = 384 * 1024;
     public const int FirstCustomItemId = 950001;
     public const int LastCustomItemId = 959999;
     public static bool IsCustomItemId(int id) => id is >= FirstCustomItemId and <= LastCustomItemId;
     public Creation WithoutIcon() => this with
     {
+        Plan = Plan?.WithoutIcons(),
         Stack = Stack == null ? null : Stack with { Icon = "", Slash = Stack.Slash is { } slash ? slash with { Icon = "" } : null },
         Equipment = Equipment == null ? null : Equipment with { Icon = "" }
     };
@@ -143,8 +146,16 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
 
     public void Validate()
     {
-        if (Version != (Stack == null ? 1 : Stack.Slash == null ? 2 : 3))
+        if (Version != (Plan != null ? 5 : Stack == null ? 1 : Stack.Slash == null ? 2 : 3))
             throw new InvalidDataException("作品格式版本与技能类型不一致。");
+        if (Plan != null)
+        {
+            if (Stack != null || Kind != CreationKind.Skill || Effects is not { Length: 0 } ||
+                Plan.Name != Name || Plan.Description != Description || Plan.Notice != Notice ||
+                Plan.ShowEffects != ShowEffects || Plan.Highlight != Highlight || Plan.NeedsSpecialUi != NeedsSpecialUi)
+                throw new InvalidDataException("技能卡片与挂载作品不一致。");
+            Plan.ValidateForGame();
+        }
         if ((Kind == CreationKind.Equipment) != (Equipment != null))
             throw new InvalidDataException("作品类型与装备配置不一致。");
         if (Equipment != null)
@@ -165,7 +176,7 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
                 throw new InvalidDataException("叠层和主动技能不能混用普通效果槽或入场说明。");
             Stack.Validate();
         }
-        else if (Effects is not { Length: >= 1 and <= 4 })
+        else if (Plan == null && Effects is not { Length: >= 1 and <= 4 })
             throw new InvalidDataException("请配置 1–4 项效果。");
         var codes = new HashSet<string>();
         foreach (var effect in Effects)
@@ -180,7 +191,8 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
             if (rule.RequiresItem ? effect.ItemId is < 1 or > 999999 : effect.ItemId != 0)
                 throw new InvalidDataException("只有携带效果需要填写道具编号。");
         }
-        if (Kind == CreationKind.Skill && Notice.Length > 0 && !codes.Contains("carry"))
+        if (Kind == CreationKind.Skill && Notice.Length > 0 && !codes.Contains("carry") &&
+            Plan?.Cards.Any(c => c.Effect == "入场携带") != true)
             throw new InvalidDataException("入场附加说明需要携带道具效果。");
         for (int level = 1; level <= Levels; level++)
         {
@@ -197,7 +209,7 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
         return rule.RequiresItem ? $"{rule.Label} #{e.ItemId} × {e.At(level)}" : $"{rule.Label} +{e.At(level)}";
     }
 
-    public string EffectsAt(int level) => Stack?.Summary() ?? string.Join("\n",
+    public string EffectsAt(int level) => Plan?.GameSummary(level) ?? Stack?.Summary() ?? string.Join("\n",
         Effects.Select(e => Summary(e, level)).Concat(Equipment?.GrowthLines() ?? []));
     private string Paint(string value) => Highlight ? "[blue]" + value + "[-]" : value;
 
@@ -206,6 +218,8 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
         if (level < 1 || level > Levels) throw new ArgumentOutOfRangeException(nameof(level));
         var result = input.ReplaceLineEndings("\n").Replace("{等级}", level.ToString());
         if (Stack != null) result = Stack.Expand(result, color ? Paint : v => v);
+        if (Plan != null && result.Contains('{'))
+            result = Plan.ExpandCards(result, level, color ? Paint : v => v);
         for (int i = 0; i < Effects.Length; i++)
         {
             string value = Effects[i].At(level).ToString(), line = Summary(Effects[i], level);
@@ -223,7 +237,10 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
     public string Display(int level)
     {
         string body = Expand(Description, level, true);
-        return ShowEffects ? AddEffects(body, EffectsAt(level).Split('\n')) : body;
+        if (!ShowEffects) return body;
+        string display = AddEffects(body, EffectsAt(level).Split('\n'));
+        // 长组合只缩短面板文案，规则表仍包含全部卡片。
+        return Plan != null && display.Length > 2048 ? AddEffects(body, [$"共 {Plan.Cards.Length} 项效果，完整规则见工坊。"]) : display;
     }
 
     /// <summary>装备面板会另外展示原生属性，此处补充正文和成长规则。</summary>
@@ -242,7 +259,11 @@ public sealed record Creation(int Version, CreationKind Kind, string Name, strin
     public string ToJson()
     {
         Validate();
-        return JsonSerializer.Serialize(this, Format);
+        var json = JsonSerializer.Serialize(this, Format);
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxDraftBytes)
+            throw new InvalidDataException(Plan == null ? "作品文件不能超过 384 KiB。"
+                : "技能作品超过 384 KiB，请保存为完整方案或拆分后再使用。");
+        return json;
     }
 
     public static Creation FromJson(string json)

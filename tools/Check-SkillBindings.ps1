@@ -135,7 +135,7 @@ $petBytes = [IO.File]::ReadAllBytes((Join-Path $GameDirectory 'src/game/csv/pet.
 $pickerCtor = $assembly.GetType('Workshop.Infrastructure.PetSkillPicker', $true).GetConstructors()[0]
 $open = [Workshop.Infrastructure.GameTables].GetMethod('Open', [Reflection.BindingFlags]'NonPublic,Static')
 $picker = $pickerCtor.Invoke(@($GameDirectory, $source))
-$pet = $open.Invoke($null, @($GameDirectory, 'pet', $petBytes, $picker))
+$pet = $open.Invoke($null, @($GameDirectory, 'pet', $petBytes, $picker, $null))
 $field = $pet.Entries[1].Fields | Where-Object Label -eq '专属技能'
 $originalChoice = $field.Original
 $picker.GetType().GetMethod('Add', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($picker, @($work))
@@ -143,7 +143,7 @@ $field.Value = $picker.Option($work)
 Check ($pet.Changed -and $picker.Custom.Contains($field.Value) -and $field.IsValid) '无法选用自定义技能'
 Check ([Linq.Enumerable]::SequenceEqual[byte]($petBytes, $pet.Render())) '绑定覆盖了原有角色引用'
 $picker = $pickerCtor.Invoke(@($GameDirectory, $picker.Render()))
-$pet = $open.Invoke($null, @($GameDirectory, 'pet', $petBytes, $picker))
+$pet = $open.Invoke($null, @($GameDirectory, 'pet', $petBytes, $picker, $null))
 $current = $pet.Entries[1].Fields | Where-Object Label -eq '专属技能'
 Check ($current.Original -ceq $field.Value -and !$pet.Changed -and $picker.Table.Bindings.Count -eq 1 -and
     $picker.Table.Bindings.ContainsKey(2)) '重开选择器后绑定错误'

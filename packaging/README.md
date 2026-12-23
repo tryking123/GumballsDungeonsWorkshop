@@ -14,6 +14,12 @@ pwsh -NoProfile -File .\tools\Check-Release.ps1
 
 脚本在 `packaging/output/` 下生成便携目录、便携 ZIP、独立 DLC ZIP 和 UTF-8 的 SHA-256 校验文件。便携包内含自包含 EXE、玩家说明、项目许可、运行时声明和随版本发布的 DLC。两份模板及其图标随 EXE 分发。启动时原生组件会解压到用户临时目录。对外分发时一起提供构建该版本的完整源码。
 
+本地试用可给打包脚本加 `-Preview`，产物会写入独立的 `packaging/output/preview-时间戳/`，源码版本号不变。验收时通过 `-PackagePath` 和 `-DlcPackagePath` 指定该目录下的两份 ZIP。
+
+技能设计规则、49 种效果与 25 种触发的单选目录、素材提示和示例编入 EXE，不依赖开发目录或 Excel。模型服务与密钥由使用者配置。可用 `pwsh -NoProfile -STA -File tools/Check-SkillCards.ps1` 核对编辑器和嵌入规则，用 `pwsh -NoProfile -File tools/Check-AiMaterials.ps1` 在本机回环地址模拟模型请求。
+
+在已安装受支持游戏的开发机上，用 `pwsh -NoProfile -File tools/Check-CardRuntime.ps1` 只读核对技能表，检查五级链、重复卡片、新旧技能共存、绑定和卸载。传入 `-Lua lua5.1` 或 `-Python py`（需安装 lupa.lua51）可同时检查生成脚本的 Lua 5.1 语法。实机结算另行在独立存档验证。
+
 ## 随版本发布的 DLC
 
 维护者明确发布的每份 DLC 都要登记到 [ReleaseDlc.json](ReleaseDlc.json)，键为顶层文件名，值为小写 SHA-256。打包和程序读取共用这份清单。便携包将每份 DLC 放在 EXE 旁，独立包只包含同样的 DLC 文件。缺失、摘要不符或超过 64 MiB 时停止打包。禁止扫描目录批量加入其他数据。源码包和 Git 仓库只保留清单和代码，排除 DLC 原件、`手游/`、APK 和提取素材。

@@ -39,7 +39,7 @@ public static class SkillDesign
             throw new InvalidDataException("AI 的说明为空或过长。");
         if (reply.Draft is not { } work) return reply;
         work.Validate();
-        if (work.Kind != CreationKind.Skill || work.NeedsSpecialUi || work.Stack?.Icon.Length > 0 ||
+        if (work.Kind != CreationKind.Skill || work.Plan != null || work.NeedsSpecialUi || work.Stack?.Icon.Length > 0 ||
             work.Stack?.Slash?.Icon.Length > 0 ||
             work.Effects.Any(e => e.Code == "carry" && !Creation.CarriedItems.Contains(e.ItemId)))
             throw new InvalidDataException("AI 草稿包含不支持的类型、图标、道具或外部 UI。");

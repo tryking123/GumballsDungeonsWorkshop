@@ -12,6 +12,17 @@ internal static class CustomItemReferences
     private static readonly Regex DropFields = new("""\["(?:rdbygi|xfppfb|cbdcfbpo,vbdcfv)"\]=([^\[]*)""");
     private static readonly Regex DropItems = new(@"\(9\n([0-9]+)\n");
 
+    public static IEnumerable<int> InWork(Creation work)
+    {
+        foreach (var e in work.Effects)
+            if (e.Code == "carry") yield return e.ItemId;
+        if (work.Plan == null) yield break;
+        foreach (var c in work.Plan.Cards)
+            if (c.Effect is "入场携带" or "道具补给" or "掉落与夺取" &&
+                int.TryParse(c.Reference, out int id) && (Creation.IsCustomItemId(id) || Creation.CarriedItems.Contains(id)))
+                yield return id;
+    }
+
     public static IEnumerable<int> InTable(string key, byte[] bytes)
     {
         if (key is not ("skill" or "monster")) return [];
@@ -29,8 +40,7 @@ internal static class CustomItemReferences
         if (!referenced && CreationTable.HasMounts(skill))
         {
             var table = new CreationTable(root, "skill", skill);
-            referenced = table.Mounted.Values.Concat(table.Bindings.Values).SelectMany(w => w.Effects)
-                .Any(e => e.Code == "carry" && e.ItemId == itemId);
+            referenced = table.Mounted.Values.Concat(table.Bindings.Values).SelectMany(InWork).Contains(itemId);
         }
         if (referenced)
             throw new InvalidDataException($"物品 {itemId} 正被技能携带或获得效果引用，请先解除引用。");

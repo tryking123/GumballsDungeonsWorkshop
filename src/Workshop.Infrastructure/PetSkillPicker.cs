@@ -23,8 +23,8 @@ internal sealed class PetSkillPicker(string root, byte[] bytes)
         string text = work.Display(1).Replace("[blue]", "").Replace("[-]", "");
         string effects = work.EffectsAt(1);
         if (!text.Contains(effects, StringComparison.Ordinal)) text += "\n" + effects;
-        if (work.Stack?.Hit != null) text += "\n附带命中特效";
-        if (work.Stack?.Cast != null) text += "\n附带施放特效";
+        if (work.Stack?.Hit != null || work.Plan?.Hit != null) text += "\n附带命中特效";
+        if (work.Stack?.Cast != null || work.Plan?.Cast != null) text += "\n附带施放特效";
         return Name(work) + " · 1 级\n" + text;
     }
 
@@ -55,8 +55,8 @@ internal sealed class PetSkillPicker(string root, byte[] bytes)
 
     public (string Passive, string Active) Icons(string option)
     {
-        var stack = works.GetValueOrDefault(option)?.Stack;
-        return (stack?.Icon ?? "", stack?.Slash?.Icon ?? "");
+        var work = works.GetValueOrDefault(option);
+        return (work?.Plan?.Icon ?? work?.Stack?.Icon ?? "", work?.Plan?.SlashIcon ?? work?.Stack?.Slash?.Icon ?? "");
     }
 
     public bool IsBound(EditField field, string option)

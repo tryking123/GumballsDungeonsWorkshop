@@ -51,6 +51,8 @@ internal sealed class CreationTable
         }
         if (key == "skill" && pos > 0)
         {
+            int cards = text.LastIndexOf(CardRuntime.Marker, pos, StringComparison.Ordinal);
+            if (cards >= 0) end = cards;
             for (int version = StackRuntime.RatesVersion; version >= 2; version--)
             {
                 int script = text.LastIndexOf(StackRuntime.Marker(version), pos, StringComparison.Ordinal);
@@ -212,7 +214,7 @@ internal sealed class CreationTable
         assignments ??= Bindings;
         if (key == "skill")
         {
-            var rules = records.Where(record => mounts[record.Id].Stack != null)
+            var rules = records.Where(record => mounts[record.Id].Stack != null || mounts[record.Id].Plan != null)
                 .Select(record => (mounts[record.Id], record.Originals.Select(row =>
                     int.Parse(TableDigits.Decode(row[..row.IndexOf('\n')]))).ToArray())).ToList();
             if (assignments.Count > 0)
@@ -223,7 +225,8 @@ internal sealed class CreationTable
             var merged = records.Where(r => r.Previous != null).ToDictionary(r => r.Id, r => r.Previous!);
             if (merged.Values.SelectMany(ids => ids).Distinct().Count() != merged.Values.Sum(ids => ids.Length))
                 throw new InvalidDataException("同一个个人编号不能合并到多个全局技能。");
-            text += StackRuntime.RenderMerged(root, rules, version, assignments.Count > 0, merged);
+            text += StackRuntime.RenderMerged(root, rules.Where(r => r.Item1.Stack != null), version, assignments.Count > 0, merged);
+            text += CardRuntime.Render(root, rules.Where(r => r.Item1.Plan != null));
         }
         if (key == "equip")
             text += EquipmentGrowthRuntime.Render(root, mounts.Select(pair =>

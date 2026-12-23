@@ -25,6 +25,8 @@ public partial class SkillAssetsWindow : Window
     public SkillFx? Hit { get; private set; }
     private readonly bool standalone;
     private readonly HashSet<int> changed = [];
+    private readonly string[] prompts = ["", "", ""];
+    private int promptSlot = -1;
     private CancellationTokenSource? request;
     private int Index => Slot.SelectedIndex;
     private bool EditingIcon => Index == 0;
@@ -124,11 +126,35 @@ public partial class SkillAssetsWindow : Window
     private void SlotChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Index < 0) return;
+        if (promptSlot >= 0) prompts[promptSlot] = Prompt.Text;
+        promptSlot = Index;
+        Prompt.Text = prompts[Index];
+        PassivePrompt.Visibility = Index == 1 ? Visibility.Collapsed : Visibility.Visible;
+        SlashPrompt.Visibility = Index == 2 ? Visibility.Collapsed : Visibility.Visible;
+        ImportButton.Content = EditingIcon ? "导入图片…" : "导入特效…";
         Method.Visibility = EditingIcon ? Visibility.Visible : Visibility.Collapsed;
         GenerateButton.Content = "使用 AI 生成" + Slots[Index] + "…";
         PromptHint.Text = EditingIcon ? "描述主体、颜色和风格。请勿输入私人资料或密钥。" :
             "对话模型可生成光环、斩击或迸发。描述颜色、速度和数量。";
         RefreshPreview();
+    }
+
+    private void FillExample(object sender, RoutedEventArgs e)
+    {
+        string text = Index switch
+        {
+            1 => "无敌斩施放成功时，向外扩散 4 圈青色光环，RGB 86、230、196，持续 800 毫秒。",
+            2 => "剑心犹在的普通攻击命中时，闪过 2 道平行金色斩击，RGB 255、195、73，持续 360 毫秒。",
+            _ when sender == SlashPrompt => "无敌斩图标，金色与青色剑光交错，轮廓有速度感，主体居中，圆形构图，无文字。",
+            _ => "剑心犹在图标，红色弧光凝聚为剑心，深色背景，中心清晰，留出圆形裁切边缘，无文字。"
+        };
+        if (Prompt.Text.Length > 0 && Prompt.Text != text &&
+            MessageBox.Show(this, "用示例替换当前素材描述？", "填入示例", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        Prompt.Text = text;
+        Prompt.CaretIndex = text.Length;
+        Prompt.Focus();
+        Status.Text = "已填入示例，可继续修改。确认生成后才会发送。";
     }
 
     private void RefreshPreview()

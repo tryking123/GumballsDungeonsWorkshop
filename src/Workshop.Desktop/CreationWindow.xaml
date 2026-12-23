@@ -29,13 +29,14 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
       <Button Content="新建技能" Click="NewSkill" Padding="7,8"/>
-      <Button Content="新建叠层被动" Click="NewPassive" Padding="7,8" Margin="5,0,0,0"/>
-      <Button Content="新建主动技能" Click="NewActive" Padding="7,8" Margin="5,0,0,0"/>
+      <Button Content="叠层被动" Click="NewPassive" Padding="7,8" Margin="5,0,0,0"/>
+      <Button Content="耗能主动" Click="NewActive" Padding="7,8" Margin="5,0,0,0"/>
       <Button x:Name="ItemButton" Content="新建道具" Click="NewItem" Padding="7,8" Margin="5,0,0,0"/>
       <Button x:Name="EquipmentButton" Content="新建装备" Click="NewEquipment" Padding="7,8" Margin="5,0,0,0"/>
       <Button x:Name="HeartsteelButton" Content="心之钢" Click="NewHeartsteel" Padding="7,8" Margin="5,0,0,0"/>
-      <Button Content="剑心犹在示例" Click="NewStackSkill" Padding="6,8" Margin="8,0,3,0" ToolTip="仅创建剑心犹在被动"/>
-      <Button Content="＋无敌斩" Click="NewLinkedSkill" Padding="6,8" Margin="0,0,8,0" ToolTip="新建剑心犹在＋无敌斩组合"/>
+      <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Text="示例" Margin="12,0,6,0"/>
+      <Button Content="剑心犹在" Click="NewStackSkill" Padding="6,8" Margin="0,0,3,0" ToolTip="仅创建剑心犹在被动"/>
+      <Button Content="＋无敌斩" Click="NewLinkedSkill" Padding="6,8" Margin="0,0,12,0" ToolTip="新建剑心犹在＋无敌斩组合"/>
       <Button Content="打开…" Click="OpenDraft" Padding="7,8" ToolTip="打开草稿或模板"/>
       <Button x:Name="Save" Content="保存草稿…" Click="SaveDraft" Padding="9,8" Margin="6,0,0,0" Background="#116B60" Foreground="White"/>
      </WrapPanel>
@@ -61,8 +62,8 @@
         <DockPanel>
          <Button x:Name="AddToLibrary" Content="加入专属技能库" DockPanel.Dock="Right" Padding="9,6" Margin="6,0,0,0"
                  Click="CollectSkill" Background="#116B60" Foreground="White" Visibility="{Binding Visibility, ElementName=Level}"/>
-         <Button Content="AI 对话设计…" DockPanel.Dock="Right" Padding="9,6" Click="Design" Visibility="{Binding Visibility, ElementName=Level}"
-                 ToolTip="离线查看设计规则，或使用已配置的服务生成草稿"/>
+         <Button Content="AI 整理效果…" DockPanel.Dock="Right" Padding="9,6" Click="Design" Visibility="{Binding Visibility, ElementName=Level}"
+                 ToolTip="输入技能想法，预览并确认后自动填入下拉选项和数值。也可离线粘贴方案。"/>
          <TextBlock Style="{StaticResource Heading}" Text="名称"/>
         </DockPanel>
         <TextBox x:Name="DraftName" Margin="0,8,0,15" TextChanged="UpdatePreview" AutomationProperties.Name="名称" MaxLength="64"/>
@@ -91,6 +92,41 @@
                    Checked="UpdatePreview" Unchecked="UpdatePreview"
                    ToolTip="仅计算本局击杀增加的生命上限。累计增加 2000、3000、4000、5000、6000 时，分别升到 2、3、4、5、6 星。"/>
         </StackPanel>
+        <StackPanel x:Name="CardsPanel" Visibility="Collapsed">
+         <Border Background="#F2F7F6" CornerRadius="7" Padding="10,8" Margin="0,0,0,14">
+          <StackPanel>
+           <DockPanel>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+             <Button x:Name="SwapCardIcons" Content="对调" Click="SwapLinkedIcons" Padding="7,5" Margin="0,0,5,0"/>
+             <Image Source="{Binding Source, ElementName=IconPreview}" Width="28" Height="28" Margin="0,0,4,0"/>
+             <Button Content="主图与特效…" Click="EditAssets" Padding="7,5"/>
+             <Image Source="{Binding Source, ElementName=SlashIconPreview}" Width="28" Height="28" Margin="6,0,4,0"/>
+             <Button Content="招式图与特效…" Click="EditSlashAssets" Padding="7,5"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Heading}" Text="素材"/>
+           </DockPanel>
+           <TextBlock x:Name="CardAssetHint" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+          </StackPanel>
+         </Border>
+         <DockPanel>
+          <Button DockPanel.Dock="Right" Click="AppendCard" Content="＋ 添加效果" Padding="9,6" Margin="6,0,0,0"
+                  Background="#116B60" Foreground="White"/>
+          <Button DockPanel.Dock="Right" Click="ImportCards" Content="导入效果…" Padding="8,6" Margin="6,0,0,0"
+                  ToolTip="追加本地方案、技能或 AI 响应 JSON 中的效果。要连同名称、说明与素材一起载入，请使用打开。"/>
+          <Button x:Name="SaveAsPlan" DockPanel.Dock="Right" Click="SavePlanFile" Content="另存方案…" Padding="8,6"
+                  ToolTip="保留效果顺序、条件及全部素材，不加入技能库。"/>
+          <TextBlock Style="{StaticResource Heading}" x:Name="CardCount"/>
+         </DockPanel>
+         <TextBlock Text="每张卡单选一种效果，可重复添加。展开卡片调整触发、目标和数值。" Style="{StaticResource Hint}" Margin="0,6,0,9"/>
+         <DockPanel x:Name="Pager" Margin="0,0,0,8">
+          <Button Content="下一页" x:Name="NextPage" Click="ChangeCardPage" DockPanel.Dock="Right" Padding="8,4" Margin="5,0,0,0"/>
+          <Button Content="上一页" x:Name="PreviousPage" Click="ChangeCardPage" DockPanel.Dock="Right" Padding="8,4"/>
+          <TextBlock x:Name="PageLabel" VerticalAlignment="Center" Style="{StaticResource Hint}"/>
+         </DockPanel>
+         <StackPanel x:Name="CardHost"/>
+         <Button Click="AppendCard" Content="＋ 继续添加效果" Padding="9,7" Background="#E0F1EB" Foreground="#116B60"/>
+        </StackPanel>
+        <Button x:Name="SwitchForm" Content="切换到快捷表单" Click="SwitchSkillForm" Visibility="Collapsed" Padding="9,6" Margin="0,8,0,12"/>
         <StackPanel x:Name="StackFields">
          <DockPanel>
           <Button DockPanel.Dock="Right" Content="素材与 AI…" Click="EditAssets" Padding="9,6" Margin="6,0,0,0"/>
@@ -304,6 +340,12 @@
            </ScrollViewer>
           </StackPanel>
          </Border>
+         <StackPanel x:Name="PlanPreview" Visibility="Collapsed" Margin="0,12,0,0">
+          <TextBlock Style="{StaticResource Heading}" Text="效果顺序"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="265" Margin="0,7,0,0">
+           <TextBlock x:Name="PlanText" TextWrapping="Wrap" Foreground="#385762"/>
+          </ScrollViewer>
+         </StackPanel>
          <StackPanel x:Name="Simulation" Margin="0,14,0,0">
           <DockPanel>
            <Button Content="重置" DockPanel.Dock="Right" Padding="8,4" Tag="reset" Click="Simulate"/>

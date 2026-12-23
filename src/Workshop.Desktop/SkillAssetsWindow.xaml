@@ -39,9 +39,9 @@
    <Border Background="White" CornerRadius="10" Margin="0,0,12,0">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
      <StackPanel Margin="16">
-      <TextBlock Text="素材预览" Style="{StaticResource Heading}"/>
+      <TextBlock Text="本地导入与预览" Style="{StaticResource Heading}"/>
       <ComboBox x:Name="Slot" Margin="0,10,0,8" Padding="8,6" SelectionChanged="SlotChanged" AutomationProperties.Name="素材类型">
-       <ComboBoxItem Content="技能图标 · PNG"/>
+       <ComboBoxItem Content="技能图标 · PNG / JPG"/>
        <ComboBoxItem x:Name="CastSlot" Content="主动施放特效 · JSON"/>
        <ComboBoxItem Content="击中特效 · JSON"/>
       </ComboBox>
@@ -89,7 +89,7 @@
        </Expander>
       </StackPanel>
       <UniformGrid Columns="3">
-       <Button Content="导入…" Click="Import" Margin="0,0,4,0" Padding="4,8"/>
+       <Button x:Name="ImportButton" Content="导入图片…" Click="Import" Margin="0,0,4,0" Padding="4,8"/>
        <Button x:Name="ExportButton" Content="导出…" Click="Export" Margin="0,0,4,0" Padding="4,8"/>
        <Button x:Name="ClearButton" Content="清除" Click="Clear" Padding="4,8"/>
       </UniformGrid>
@@ -128,12 +128,17 @@
       </WrapPanel>
       <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,14"
                  Text="勾选后密钥存入 Windows 凭据。修改地址会清空输入，保存新地址或取消记住并保存会删除旧密钥。"/>
-      <TextBlock Text="生成当前素材" Style="{StaticResource Heading}"/>
+      <TextBlock Text="AI 生成当前素材" Style="{StaticResource Heading}"/>
       <ComboBox x:Name="Method" Margin="0,9,0,0" Padding="7,5" AutomationProperties.Name="图标生成方式">
        <ComboBoxItem Content="对话模型 · 像素图标"/>
        <ComboBoxItem Content="图片模型 · 圆形图标"/>
       </ComboBox>
       <TextBlock x:Name="PromptHint" Style="{StaticResource Hint}" Margin="0,7,0,7"/>
+      <WrapPanel Margin="0,0,0,7">
+       <TextBlock Text="填入示例" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <Button x:Name="PassivePrompt" Content="剑心犹在" Padding="9,4" Click="FillExample" Margin="0,0,6,0"/>
+       <Button x:Name="SlashPrompt" Content="无敌斩" Padding="9,4" Click="FillExample"/>
+      </WrapPanel>
       <TextBox x:Name="Prompt" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                Height="82" MaxLength="2000" AutomationProperties.Name="素材描述"/>
       <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,10"

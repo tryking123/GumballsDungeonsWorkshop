@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Workshop.Core;
 
 namespace Workshop.Infrastructure;
@@ -193,8 +194,11 @@ public sealed class CreationSession
         if (other != null) checks.Add(other.Key, other.Bytes);
         if (custom && content == null) CustomItemReferences.RequireUnused(root, id, checks);
         content?.Validate();
-        if (content?.Effects.FirstOrDefault(e => e.Code == "carry") is { } carry)
-            CheckCarry(root, carry.ItemId, summary, checks);
+        if (content != null)
+            foreach (int item in CustomItemReferences.InWork(content).Distinct())
+                CheckCarry(root, item, summary, checks);
+        if (content?.Plan is { } plan)
+            summary.AppendLine($"工坊事件规则 · {plan.Cards.Length} 张效果卡。重复项独立结算，本局的计数随迷宫进度保存。请重启游戏并新开探索。");
         var installIcon = EquipmentIconFiles.Preview(root, content?.Equipment?.Icon, summary, out bool missingIcon);
 
         var changes = new List<Change>();
@@ -375,6 +379,49 @@ public sealed class CreationSession
         return ReadDraft(stream);
     }
 
+    /// <summary>技能方案只允许在编辑器中打开。旧版技能、道具与装备仍走各自的校验。</summary>
+    public static (SkillPlan? Plan, Creation? Draft) OpenDocument(string path) => ReadDocument(path, false);
+
+    public static SkillCard[] ImportEffects(string path)
+    {
+        var (plan, draft) = ReadDocument(path, true);
+        var source = plan ?? SkillPlan.FromCreation(draft!);
+        source.Validate();
+        if (source.Cards.Length == 0) throw new InvalidDataException("所选方案没有效果。");
+        return source.Cards;
+    }
+
+    private static (SkillPlan? Plan, Creation? Draft) ReadDocument(string path, bool allowDesignReply)
+    {
+        CheckDraftPath(path);
+        using var stream = File.OpenRead(path);
+        if (stream.Length > SkillPlan.MaxBytes) throw new InvalidDataException("方案文件不能超过 2 MiB。");
+        using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
+        string json = reader.ReadToEnd();
+        try
+        {
+            using var document = JsonDocument.Parse(json, new() { MaxDepth = 6 });
+            var root = document.RootElement;
+            if (allowDesignReply && root.ValueKind == JsonValueKind.Object && root.TryGetProperty("message", out _))
+                return (CardDesign.Read(json, null).Plan ?? throw new InvalidDataException("该响应没有技能方案。"), null);
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("cards", out _))
+                return (SkillPlan.FromJson(json), null);
+            return (null, Creation.FromJson(json));
+        }
+        catch (JsonException ex) { throw new InvalidDataException("请选择有效的工坊 JSON 文件。", ex); }
+    }
+
+    public static void SavePlan(string path, SkillPlan plan)
+    {
+        CheckDraftPath(path);
+        var data = Encoding.UTF8.GetBytes(plan.ToJson());
+        if (data.Length > SkillPlan.MaxBytes) throw new InvalidDataException("完整方案超过 2 MiB，请拆分后保存。");
+        bool replace = File.Exists(path);
+        if (replace && OpenDocument(path).Plan == null)
+            throw new InvalidDataException("只能覆盖已有的技能方案，请换一个文件名。");
+        WriteDraft(path, data, replace);
+    }
+
     internal static Creation ReadDraft(Stream stream)
     {
         if (stream.Length > Creation.MaxDraftBytes) throw new InvalidDataException("作品文件不能超过 384 KiB。");
@@ -388,6 +435,11 @@ public sealed class CreationSession
         byte[] data = Encoding.UTF8.GetBytes(content.ToJson());
         bool replace = File.Exists(path);
         if (replace) _ = LoadDraft(path); // 禁止覆盖游戏或其他应用的 JSON。
+        WriteDraft(path, data, replace);
+    }
+
+    private static void WriteDraft(string path, byte[] data, bool replace)
+    {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var file = new FileStream(temp, FileMode.CreateNew);
         try

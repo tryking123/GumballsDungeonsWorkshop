@@ -1,11 +1,15 @@
 ﻿#Requires -Version 5.1
-param([string]$DlcDirectory)
+param([string]$DlcDirectory, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $runtime = '10.0.15'
 $version = ([xml](Get-Content "$root/src/Directory.Build.props" -Raw)).Project.PropertyGroup.Version
 $name = "GumballsWorkshop-$version-win-x64"
 $output = Join-Path $PSScriptRoot 'output'
+if ($Preview) {
+    $output = Join-Path $output ('preview-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $null = New-Item -Path $output -ItemType Directory
+}
 $dest = Join-Path $output $name
 $project = Join-Path $root 'src/Workshop.Desktop/Workshop.Desktop.csproj'
 

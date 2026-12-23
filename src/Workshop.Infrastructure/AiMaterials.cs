@@ -31,6 +31,15 @@ public static class AiMaterials
         return SkillDesign.Read(json, current);
     }
 
+    public static async Task<CardDesignReply> DesignCards(AiProfile profile, string key, string prompt,
+        SkillPlan? current, CancellationToken token)
+    {
+        string request = CardDesign.Request(prompt, current);
+        CheckPrompt(request, key, 131072);
+        string json = await Chat(profile, key, CardDesign.Instructions, request, 8192, token);
+        return CardDesign.Read(json, current);
+    }
+
     public static async Task<SkillFx> GenerateFx(AiProfile profile, string key, string prompt, CancellationToken token)
     {
         CheckPrompt(prompt, key);

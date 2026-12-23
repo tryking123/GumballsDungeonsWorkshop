@@ -141,7 +141,7 @@ public partial class CreationWindow
 
     private void ConfigureAssets(string current, Action<string> set)
     {
-        bool hasAction = activeMode || Linked;
+        bool hasAction = CardMode || activeMode || Linked;
         var window = new SkillAssetsWindow(current, hasAction ? castFx : null, hitFx, hasAction) { Owner = this };
         if (window.ShowDialog() != true) return;
         if (hasAction) castFx = window.Cast;

@@ -132,6 +132,9 @@ internal static class StackRuntime
         }).ToArray());
     }
 
+    internal static IEnumerable<(string File, string Digest)> CardDependencies =>
+        Modules.Concat(SlashModules).Concat(ActionModules);
+
     private static readonly (string, string)[] ActionModules =
     [
         ("src/game/ui/module/CommonActionManager.luac", "01ac335ca5c98336aa7679b3811522cf7aae289e4016ea271592b445a9ba4643"),

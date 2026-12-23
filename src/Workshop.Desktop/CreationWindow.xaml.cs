@@ -111,14 +111,17 @@ public partial class CreationWindow : Window
         UpgradeNotice.Visibility = !ForSkillPicker && needed == true && kind == CreationKind.Skill ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private bool CanDiscard() => baseline != null && baseline == valid?.ToJson() ||
+    private string? CurrentJson() => validPlan?.ToJson() ?? valid?.ToJson();
+
+    private bool CanDiscard() => baseline != null && baseline == CurrentJson() ||
         MessageBox.Show(this, "放弃尚未保存到草稿的改动？", "自定义技能与道具",
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void CheckClose(object? sender, CancelEventArgs e) =>
         e.Cancel = !Surface.IsEnabled || !CanDiscard();
 
-    private void ShowDraft(Creation draft, string? file = null, bool mounted = false)
+    private void ShowDraft(Creation draft, string? file = null, bool mounted = false,
+        SkillPlan? plan = null, bool quick = false)
     {
         editing = false;
         SyncSlash.IsChecked = false;
@@ -126,6 +129,7 @@ public partial class CreationWindow : Window
         kind = draft.Kind;
         ShowUpgradeNotice(needsUpgrade);
         path = file;
+        planPath = plan != null && file != null;
         bool skill = kind == CreationKind.Skill;
         bool equipment = kind == CreationKind.Equipment;
         KindTitle.Text = skill ? "自定义专属技能" : equipment ? "自定义迷宫装备" : "自定义迷宫道具";
@@ -151,22 +155,23 @@ public partial class CreationWindow : Window
         GearBossHealth.Text = (draft.Equipment?.BossHealth ?? 0).ToString();
         GearGrowthRank.IsChecked = draft.Equipment?.GrowthRank == true;
         ShowEquipmentIcon(draft.Equipment?.Icon ?? "");
-        DraftName.Text = draft.Name;
-        Body.Text = draft.Description;
-        Notice.Text = draft.Notice;
-        ShowEffects.IsChecked = draft.ShowEffects;
-        Highlight.IsChecked = draft.Highlight;
-        SpecialUi.IsChecked = draft.NeedsSpecialUi;
+        DraftName.Text = plan?.Name ?? draft.Name;
+        Body.Text = plan?.Description ?? draft.Description;
+        Notice.Text = plan?.Notice ?? draft.Notice;
+        ShowEffects.IsChecked = plan?.ShowEffects ?? draft.ShowEffects;
+        Highlight.IsChecked = plan?.Highlight ?? draft.Highlight;
+        SpecialUi.IsChecked = plan?.NeedsSpecialUi ?? draft.NeedsSpecialUi;
+        SetCardView(skill && !quick ? plan ?? SkillPlan.FromCreation(draft) : null);
         rows.Clear();
-        foreach (var effect in draft.Effects) Append(effect);
+        if (!CardMode) foreach (var effect in draft.Effects) Append(effect);
         RefreshRows();
         editing = true;
         RefreshPreview();
-        baseline = valid?.ToJson();
+        baseline = CurrentJson();
         FormScroll.ScrollToTop();
         PreviewScroll.ScrollToTop();
         Status.Text = ForSkillPicker ? "选用后只更新当前冈布奥的草稿。也可单独保存技能，稍后再选用。" :
-            skill ? "保存技能文件时会自动收录到个人技能库。可在冈布奥的专属技能中选择，无需先替换已有技能。" :
+            skill ? "保存技能可加入个人技能库。保存方案保留所有效果和素材，可继续编辑，不会写入游戏。" :
             "保存草稿时会同时加入个人物品库，可在携带和掉落页面选择。";
     }
 
@@ -187,9 +192,11 @@ public partial class CreationWindow : Window
 
     private void Design(object sender, RoutedEventArgs e)
     {
-        var window = new SkillDesignWindow(valid) { Owner = this, ConfirmReplace = CanDiscard };
-        if (window.ShowDialog() != true || window.Draft is not { } draft) return;
-        ShowDraft(draft);
+        var window = SkillDesignWindow.ForCards(validPlan ?? (valid == null ? null : SkillPlan.FromCreation(valid)));
+        window.Owner = this;
+        window.ConfirmReplace = CanDiscard;
+        if (window.ShowDialog() != true || window.Plan is not { } plan) return;
+        ShowDraft(Creation.New(CreationKind.Skill), plan: plan);
         baseline = null;
         SourceName.Text = "AI 草稿 · 尚未保存";
         Status.Text = "请核对名称、说明和结算配置，再决定是否保存或选用。";
@@ -201,24 +208,26 @@ public partial class CreationWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            var content = CreationSession.LoadDraft(dialog.FileName);
-            if (ForSkillPicker && content.Kind != CreationKind.Skill)
+            var (plan, content) = CreationSession.OpenDocument(dialog.FileName);
+            if (ForSkillPicker && content is { Kind: not CreationKind.Skill })
                 throw new InvalidDataException("当前正在选择冈布奥的专属技能，请打开技能作品。");
-            if (CanDiscard()) ShowDraft(content, dialog.FileName);
+            if (CanDiscard()) ShowDraft(content ?? Creation.New(CreationKind.Skill), dialog.FileName, plan: plan);
         }
         catch (Exception ex) { Report(ex); }
     }
 
     private void SaveDraft(object sender, RoutedEventArgs e)
     {
+        if (CardMode && !canRoundTrip) { SavePlanFile(sender, e); return; }
         if (valid is not { } content) return;
         string name = string.Concat(content.Name.Split(Path.GetInvalidFileNameChars()));
-        var dialog = new SaveFileDialog { Filter = FileFilter, DefaultExt = ".json", FileName = path ?? $"工坊-{name}.json" };
+        var dialog = new SaveFileDialog { Filter = FileFilter, DefaultExt = ".json", FileName = !planPath && path != null ? path : $"工坊-{name}.json" };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
             CreationSession.SaveDraft(dialog.FileName, content);
-            baseline = content.ToJson();
+            baseline = CurrentJson();
+            planPath = false;
             path = dialog.FileName;
             SourceName.Text = path;
             SourceName.ToolTip = path;
@@ -246,7 +255,7 @@ public partial class CreationWindow : Window
         try
         {
             SkillLibrary.Save(work);
-            baseline = work.ToJson();
+            if (!CardMode || canRoundTrip) baseline = CurrentJson();
             if (ForSkillPicker)
             {
                 SelectedSkill = work;
@@ -319,6 +328,12 @@ public partial class CreationWindow : Window
         if (stackMode)
             foreach (var input in StackInputs)
                 Include("{" + input.Tag + "}", System.Windows.Automation.AutomationProperties.GetName(input));
+        if (CardMode && !stackMode)
+            for (int i = 0; i < cardItems.Count; i++)
+            {
+                Include($"{{{i + 1}}}", cardItems[i].Effect + " · 数值");
+                Include($"{{效果{i + 1}}}", cardItems[i].Effect + " · 整项说明");
+            }
         foreach (var row in rows)
         {
             Include($"{{{row.Number}}}", row.Rule.Label + " · 数值");
@@ -333,11 +348,13 @@ public partial class CreationWindow : Window
     private void RefreshPreview()
     {
         if (!editing) return;
-        SwapIcons.IsEnabled = Linked && icon.Length > 0 && slashIcon.Length > 0;
+        SwapIcons.IsEnabled = SwapCardIcons.IsEnabled = (CardMode || Linked) && icon.Length > 0 && slashIcon.Length > 0;
         valid = null;
+        validPlan = null;
+        canRoundTrip = false;
         try
         {
-            var draft = new Creation(Linked ? 3 : stackMode ? 2 : 1, kind, DraftName.Text, Body.Text.ReplaceLineEndings("\n"),
+            var draft = CardMode ? ReadCardSkill() : new Creation(Linked ? 3 : stackMode ? 2 : 1, kind, DraftName.Text, Body.Text.ReplaceLineEndings("\n"),
                 ShowEffects.IsChecked == true, Highlight.IsChecked == true, SpecialUi.IsChecked == true,
                 rows.Select(r => r.Effect()).ToArray(), Notice.Text.ReplaceLineEndings("\n"))
             {
@@ -367,8 +384,12 @@ public partial class CreationWindow : Window
             }
             valid = draft;
         }
-        catch (InvalidDataException ex) { Validation.Text = ex.Message; }
-        PreviewCard.Visibility = valid == null ? Visibility.Collapsed : Visibility.Visible;
+        catch (InvalidDataException ex)
+        {
+            Validation.Text = validPlan == null ? ex.Message : "仅可保存方案 · " + ex.Message;
+        }
+        UpdateCardPreview();
+        PreviewCard.Visibility = valid == null && validPlan == null ? Visibility.Collapsed : Visibility.Visible;
         Calculation.Visibility = valid is { Stack: null } ? Visibility.Visible : Visibility.Collapsed;
         Simulation.Visibility = valid?.Stack != null ? Visibility.Visible : Visibility.Collapsed;
         bool equip = valid is { Kind: CreationKind.Skill } skill && SkillLibrary.CanEquip(skill);
@@ -387,7 +408,7 @@ public partial class CreationWindow : Window
         SyncSlashOptions.Visibility = canSync ? Visibility.Visible : Visibility.Collapsed;
         SyncSlashOptions.IsEnabled = canSync;
         if (!canSync) SyncSlash.IsChecked = false;
-        Save.IsEnabled = valid != null;
+        Save.IsEnabled = valid != null || validPlan != null;
         bool validItem = valid is { Kind: CreationKind.Item or CreationKind.Equipment, NeedsSpecialUi: false };
         InstallItem.IsEnabled = !ForSkillPicker && root.Length > 0 && validItem;
         Apply.IsEnabled = !ForSkillPicker && target != null && (equip || validItem);
